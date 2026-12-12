@@ -1,3 +1,4 @@
+import type { Counts } from "~/server/logs/aggregation-utils";
 import { getTimeRangeConfig } from "~/server/logs/aggregation-utils";
 import type { CsvFile } from "~/server/logs/csv/files";
 import { isMissingFile, withCsvScan } from "~/server/logs/csv/files";
@@ -6,18 +7,7 @@ import { createFilterFn, scanEntries } from "~/server/logs/csv/utils";
 import { createResultCache } from "~/server/logs/result-cache";
 import type { LogEntry, QueryLogFilters } from "~/server/logs/types";
 
-export interface Counts {
-  total: number;
-  blocked: number;
-  cached: number;
-}
 export type Group = "time" | "questionName" | "clientName" | "questionType";
-
-export function addCounts(target: Counts, value: Counts) {
-  target.total += value.total;
-  target.blocked += value.blocked;
-  target.cached += value.cached;
-}
 
 function filterKey(filters: QueryLogFilters) {
   return [
@@ -109,13 +99,11 @@ export function createCsvReader() {
     file: CsvFile,
     filters: QueryLogFilters,
     since = Number.NEGATIVE_INFINITY,
-    until = Number.POSITIVE_INFINITY,
   ) {
     const key = JSON.stringify([
       file.path,
       file.version,
       since,
-      until,
       filterKey(filters),
     ]);
     return summaries.get(key, async () => {
@@ -127,7 +115,7 @@ export function createCsvReader() {
         }
         result.totalCount += 1;
         const time = Date.parse(entry.requestTs ?? "");
-        if (!Number.isFinite(time) || time < since || time > until) {
+        if (!Number.isFinite(time) || time < since) {
           return;
         }
         addEntry(
@@ -183,32 +171,16 @@ export function createCsvReader() {
       options: {
         group: Group;
         since: number;
-        until: number;
-        interval: number;
         filters: QueryLogFilters;
       },
     ) {
-      const { group, interval, filters } = options;
       const since =
         file.day && options.since <= file.day.start
           ? Number.NEGATIVE_INFINITY
           : options.since;
-      const until =
-        file.day && options.until >= file.day.end
-          ? Number.POSITIVE_INFINITY
-          : options.until;
-      const result = (await summary(file, filters, since, until)).groups[group];
-      if (group !== "time" || interval === SUMMARY_INTERVAL) {
-        return result;
-      }
-      const buckets = new Map<string, Counts>();
-      for (const [time, counts] of result) {
-        const key = String(Math.floor(Number(time) / interval) * interval);
-        const bucket = buckets.get(key) ?? { total: 0, blocked: 0, cached: 0 };
-        addCounts(bucket, counts);
-        buckets.set(key, bucket);
-      }
-      return buckets;
+      return (await summary(file, options.filters, since)).groups[
+        options.group
+      ];
     },
   };
 }

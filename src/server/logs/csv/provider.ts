@@ -1,12 +1,14 @@
 import type { TimeRange } from "~/lib/constants";
+import type { Counts } from "~/server/logs/aggregation-utils";
 import {
-  aggregateQueriesOverTime,
+  addCounts,
+  fillQueriesOverTime,
   getTimeRangeConfig,
 } from "~/server/logs/aggregation-utils";
 import { listCsvFiles } from "~/server/logs/csv/files";
 import { createLogPage } from "~/server/logs/csv/page";
-import type { Counts, Group } from "~/server/logs/csv/reader";
-import { addCounts, createCsvReader } from "~/server/logs/csv/reader";
+import type { Group } from "~/server/logs/csv/reader";
+import { createCsvReader } from "~/server/logs/csv/reader";
 import { readQueryLogPage } from "~/server/logs/query-page";
 import type {
   LogProvider,
@@ -25,12 +27,11 @@ export class CsvLogProvider implements LogProvider {
     this.options = options;
   }
 
-  private files(since?: number, until?: number) {
+  private files(since?: number) {
     return listCsvFiles(
       this.options.directory,
       this.options.perClient ?? false,
       since,
-      until,
     );
   }
 
@@ -80,20 +81,13 @@ export class CsvLogProvider implements LogProvider {
     group: Group,
     range: TimeRange,
     filters: QueryLogFilters = {},
-    until = Date.now(),
+    now = Date.now(),
   ) {
-    const { startTime, interval } = getTimeRangeConfig(range, until);
-    const since = startTime.getTime();
+    const since = getTimeRangeConfig(range, now).startTime.getTime();
     const merged = new Map<string, Counts>();
-    for (const file of await this.files(since, until)) {
+    for (const file of await this.files(since)) {
       // biome-ignore lint/performance/noAwaitInLoops: Merge each file before loading the next summary to bound memory use.
-      const groups = await this.reader.groups(file, {
-        group,
-        since,
-        until,
-        interval,
-        filters,
-      });
+      const groups = await this.reader.groups(file, { group, since, filters });
       for (const [name, value] of groups) {
         const count = merged.get(name) ?? { total: 0, blocked: 0, cached: 0 };
         addCounts(count, value);
@@ -117,10 +111,11 @@ export class CsvLogProvider implements LogProvider {
       },
       now,
     );
-    return aggregateQueriesOverTime([], range, now).map((bucket) => ({
-      ...bucket,
-      ...groups.get(String(Date.parse(bucket.time))),
-    }));
+    return fillQueriesOverTime(
+      [...groups].map(([time, counts]) => [Number(time), counts]),
+      range,
+      now,
+    );
   }
 
   private async ranking(

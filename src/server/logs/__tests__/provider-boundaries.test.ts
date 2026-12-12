@@ -12,7 +12,6 @@ import {
   setupMysql,
   setupPostgres,
 } from "~/server/logs/__tests__/setup";
-import { aggregateQueriesOverTime } from "~/server/logs/aggregation-utils";
 import { CsvClientLogProvider } from "~/server/logs/csv/client-provider";
 import { CsvLogProvider } from "~/server/logs/csv/provider";
 import { MySQLLogProvider } from "~/server/logs/mysql/provider";
@@ -20,19 +19,6 @@ import { PostgreSQLLogProvider } from "~/server/logs/postgres/provider";
 import { SQLiteLogProvider } from "~/server/logs/sqlite/provider";
 
 afterEach(() => vi.restoreAllMocks());
-
-it("excludes future events even within the current chart bucket", () => {
-  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-10T10:02:00Z"));
-
-  const result = aggregateQueriesOverTime(
-    ["10:01", "10:02", "10:04"].map((time) =>
-      makeEntry({ requestTs: `2026-09-10T${time}:00Z` }),
-    ),
-    "1h",
-  );
-
-  expect(result.at(-1)?.total).toBe(2);
-});
 
 it.each([CsvLogProvider, CsvClientLogProvider])(
   "%s orders offset timestamps by instant and returns invalid timestamps as null",

@@ -1,6 +1,9 @@
 import ky from "ky";
 import type { TimeRange } from "~/lib/constants";
-import { getTimeRangeConfig } from "~/server/logs/aggregation-utils";
+import {
+  fillQueriesOverTime,
+  getTimeRangeConfig,
+} from "~/server/logs/aggregation-utils";
 import { readQueryLogPage } from "~/server/logs/query-page";
 import type {
   LogEntry,
@@ -17,7 +20,6 @@ import type {
 // Base filter that identifies blocky query-log entries in VictoriaLogs.
 // blocky sets prefix:"queryLog" on every DNS query log line it emits to stdout,
 // which distinguishes them from blocky's startup and operational messages.
-const fractionalSecondsPattern = /\.\d+Z$/u;
 const trailingSlashPattern = /\/$/u;
 
 const BASE_FILTER = "prefix:queryLog";
@@ -49,44 +51,6 @@ function regexFilter(
 ): string {
   const pattern = value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   return `${field}:~${JSON.stringify(`(?i)${match === "exact" ? `^${pattern}$` : pattern}`)}`;
-}
-
-// Normalise a VL timestamp to a consistent key format for bucket lookups.
-// VL stats by (_time:Nx) returns "YYYY-MM-DDTHH:MM:SSZ" (no milliseconds).
-// Date.toISOString() returns "YYYY-MM-DDTHH:MM:SS.mmmZ". Strip the fractional
-// seconds so that generated keys and VL-returned keys can be matched.
-function toVlKey(isoStr: string): string {
-  return isoStr.replace(fractionalSecondsPattern, "Z");
-}
-
-// Fill missing time buckets with zero values, matching the behaviour of
-// BaseSqlLogProvider.fillTimeBuckets. VL only returns buckets that have at
-// least one log entry, so without this charts would show gaps instead of a
-// flat zero line during quiet periods.
-function fillVlTimeBuckets(
-  totalMap: Map<string, number>,
-  blockedMap: Map<string, number>,
-  cachedMap: Map<string, number>,
-  startTime: Date,
-  interval: number,
-): QueriesOverTimeEntry[] {
-  const results: QueriesOverTimeEntry[] = [];
-  const now = Date.now();
-  // Align to bucket boundary (same logic VL uses for UTC-aligned buckets)
-  let current = Math.floor(startTime.getTime() / interval) * interval;
-
-  while (current <= now) {
-    const key = toVlKey(new Date(current).toISOString());
-    results.push({
-      time: new Date(current).toISOString(),
-      total: totalMap.get(key) ?? 0,
-      blocked: blockedMap.get(key) ?? 0,
-      cached: cachedMap.get(key) ?? 0,
-    });
-    current += interval;
-  }
-
-  return results;
 }
 
 export class VictoriaLogsProvider implements LogProvider {
@@ -155,8 +119,8 @@ export class VictoriaLogsProvider implements LogProvider {
     },
   ): Promise<QueriesOverTimeEntry[]> {
     const { range, domain, client } = options;
-    const { startTime, interval } = getTimeRangeConfig(range);
-    const start = startTime.toISOString();
+    const now = Date.now();
+    const start = getTimeRangeConfig(range, now).startTime.toISOString();
     const bucket = rangeToVlBucket(range);
 
     const filters = [scopeQuery(options)];
@@ -166,54 +130,23 @@ export class VictoriaLogsProvider implements LogProvider {
     if (client) {
       filters.push(regexFilter("client_names", client));
     }
-    const base = filters.join(" AND ");
 
-    const [totalRows, blockedRows, cachedRows] = await Promise.all([
-      this.queryRaw(
-        `${base} | stats by (_time:${bucket}) count() as total | sort by (_time asc)`,
-        start,
-      ),
-      this.queryRaw(
-        `${base} AND response_type:BLOCKED | stats by (_time:${bucket}) count() as blocked | sort by (_time asc)`,
-        start,
-      ),
-      this.queryRaw(
-        `${base} AND response_type:CACHED | stats by (_time:${bucket}) count() as cached | sort by (_time asc)`,
-        start,
-      ),
-    ]);
-
-    const totalMap = new Map(
-      totalRows
-        .filter(
-          (r): r is Record<string, string> & { _time: string } =>
-            typeof r._time === "string",
-        )
-        .map((r) => [toVlKey(r._time), Number(r.total)]),
-    );
-    const blockedMap = new Map(
-      blockedRows
-        .filter(
-          (r): r is Record<string, string> & { _time: string } =>
-            typeof r._time === "string",
-        )
-        .map((r) => [toVlKey(r._time), Number(r.blocked)]),
-    );
-    const cachedMap = new Map(
-      cachedRows
-        .filter(
-          (r): r is Record<string, string> & { _time: string } =>
-            typeof r._time === "string",
-        )
-        .map((r) => [toVlKey(r._time), Number(r.cached)]),
+    const rows = await this.queryRaw(
+      `${filters.join(" AND ")} | stats by (_time:${bucket}) count() as total, count() if (response_type:BLOCKED) as blocked, count() if (response_type:CACHED) as cached`,
+      start,
     );
 
-    return fillVlTimeBuckets(
-      totalMap,
-      blockedMap,
-      cachedMap,
-      startTime,
-      interval,
+    return fillQueriesOverTime(
+      rows.map(({ _time: time = "", total, blocked, cached }) => [
+        Date.parse(time),
+        {
+          total: Number(total),
+          blocked: Number(blocked),
+          cached: Number(cached),
+        },
+      ]),
+      range,
+      now,
     );
   }
 

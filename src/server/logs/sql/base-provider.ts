@@ -15,7 +15,10 @@ import {
   sql,
 } from "drizzle-orm";
 import type { TimeRange } from "~/lib/constants";
-import { getTimeRangeConfig } from "~/server/logs/aggregation-utils";
+import {
+  fillQueriesOverTime,
+  getTimeRangeConfig,
+} from "~/server/logs/aggregation-utils";
 import { readQueryLogPage } from "~/server/logs/query-page";
 import type {
   LogEntry,
@@ -356,7 +359,8 @@ export abstract class BaseSqlLogProvider implements LogProvider {
       client?: string;
     },
   ): Promise<QueriesOverTimeEntry[]> {
-    const { startTime, interval } = getTimeRangeConfig(options.range);
+    const now = Date.now();
+    const { startTime } = getTimeRangeConfig(options.range, now);
     const bucketExpr = this.getBucketExpression(options.range);
 
     const filters = [
@@ -383,10 +387,20 @@ export abstract class BaseSqlLogProvider implements LogProvider {
       cached: sql<number>`sum(case when ${this.columns.responseType} = 'CACHED' then 1 else 0 end)`,
     })
       .where(and(...filters))
-      .groupBy(sql`${bucketExpr}`)
-      .orderBy(sql`${bucketExpr}`);
+      .groupBy(bucketExpr);
 
-    return fillTimeBuckets(result, startTime, interval, options.range);
+    return fillQueriesOverTime(
+      result.map((row) => [
+        parseBucket(row.timeBucket),
+        {
+          total: Number(row.total),
+          blocked: Number(row.blocked),
+          cached: Number(row.cached),
+        },
+      ]),
+      options.range,
+      now,
+    );
   }
 
   private async ranking<T>(
@@ -499,66 +513,9 @@ export abstract class BaseSqlLogProvider implements LogProvider {
   }
 }
 
-/**
- * Fills in missing time buckets with zero values.
- */
-function fillTimeBuckets(
-  data: Record<string, unknown>[],
-  startTime: Date,
-  interval: number,
-  range: TimeRange,
-): QueriesOverTimeEntry[] {
-  const dataMap = new Map(data.map((d) => [d.timeBucket, d]));
-  const results: QueriesOverTimeEntry[] = [];
-  const now = Date.now();
-  let current = Math.floor(startTime.getTime() / interval) * interval;
-
-  while (current <= now) {
-    const date = new Date(current);
-    const key = formatDateForRange(date, range);
-
-    const entry = dataMap.get(key);
-    results.push({
-      time: date.toISOString(),
-      total: Number(entry?.total ?? 0),
-      blocked: Number(entry?.blocked ?? 0),
-      cached: Number(entry?.cached ?? 0),
-    });
-
-    current += interval;
-  }
-
-  return results;
-}
-
-/**
- * Formats a date to match the SQL bucket expression output.
- */
-function formatDateForRange(date: Date, range: TimeRange): string {
-  const { year, month, day, hours } = getUtcDateParts(date);
-
-  switch (range) {
-    case "1h": {
-      const minutes = String(Math.floor(date.getUTCMinutes() / 5) * 5).padStart(
-        2,
-        "0",
-      );
-      return `${year}-${month}-${day} ${hours}:${minutes}`;
-    }
-    case "24h":
-      return `${year}-${month}-${day} ${hours}:00`;
-    case "7d": {
-      const flooredHours = String(
-        Math.floor(date.getUTCHours() / 6) * 6,
-      ).padStart(2, "0");
-      return `${year}-${month}-${day} ${flooredHours}:00`;
-    }
-    case "30d":
-      return `${year}-${month}-${day}`;
-
-    default:
-      throw new Error(`Unexpected value: ${range satisfies never}`);
-  }
+function parseBucket(bucket: unknown) {
+  const [date, time = "00:00"] = String(bucket).split(" ");
+  return Date.parse(`${date}T${time}Z`);
 }
 
 /**
