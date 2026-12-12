@@ -73,15 +73,14 @@ export interface BaseSqlLogProviderConfig {
   ) => SqlQuery;
 }
 
+export const nonAscii = /[^\p{ASCII}]/u;
 const likeWildcards = /[!%_]/gu;
 
 // MySQL and Postgres treat backslash as LIKE's default escape while SQLite has
-// none, so an explicit ESCAPE with a character no dialect quotes specially keeps
-// the pattern literal everywhere.
-export function containsIgnoringCase(column: Column, text: string): SQL {
-  const pattern = `%${text.replace(likeWildcards, "!$&")}%`;
-  return sql`LOWER(${column}) LIKE LOWER(${pattern}) ESCAPE '!'`;
-}
+// none, so an explicit ESCAPE '!' with a character no dialect quotes specially
+// keeps the pattern literal everywhere.
+export const containsPattern = (text: string) =>
+  `%${text.replace(likeWildcards, "!$&")}%`;
 
 function getUtcDateParts(date: Date) {
   return {
@@ -198,6 +197,19 @@ export abstract class BaseSqlLogProvider implements LogProvider {
     return sql`${this.columns.hostname}`;
   }
 
+  // biome-ignore lint/style/useThisInClassMethods: Default hook that subclasses override.
+  protected lowercaseFilterText(text: Column | string): SQL {
+    return sql`LOWER(${text})`;
+  }
+
+  protected containsIgnoringCase(column: Column, text: string): SQL {
+    return sql`${this.lowercaseFilterText(column)} LIKE ${this.lowercaseFilterText(containsPattern(text))} ESCAPE '!'`;
+  }
+
+  protected equalsIgnoringCase(column: Column, text: string): SQL {
+    return sql`${this.lowercaseFilterText(column)} = ${this.lowercaseFilterText(text)}`;
+  }
+
   private scopeFilters(scope: LogScope): SQL[] {
     if (!scope.excludedHostnames?.length) {
       return [];
@@ -211,7 +223,7 @@ export abstract class BaseSqlLogProvider implements LogProvider {
 
   protected clientFilter(client: string): Promise<SQL> {
     return Promise.resolve(
-      containsIgnoringCase(this.columns.clientName, client),
+      this.containsIgnoringCase(this.columns.clientName, client),
     );
   }
 
@@ -232,13 +244,13 @@ export abstract class BaseSqlLogProvider implements LogProvider {
 
     if (options.search) {
       filters.push(
-        containsIgnoringCase(this.columns.questionName, options.search),
+        this.containsIgnoringCase(this.columns.questionName, options.search),
       );
     }
 
     if (options.domain) {
       filters.push(
-        sql`LOWER(${this.columns.questionName}) = LOWER(${options.domain})`,
+        this.equalsIgnoringCase(this.columns.questionName, options.domain),
       );
     }
 
@@ -391,13 +403,13 @@ export abstract class BaseSqlLogProvider implements LogProvider {
 
     if (options.domain) {
       filters.push(
-        sql`LOWER(${this.columns.questionName}) LIKE LOWER(${`%${options.domain}%`})`,
+        this.containsIgnoringCase(this.columns.questionName, options.domain),
       );
     }
 
     if (options.client) {
       filters.push(
-        sql`LOWER(${this.columns.clientName}) LIKE LOWER(${`%${options.client}%`})`,
+        this.containsIgnoringCase(this.columns.clientName, options.client),
       );
     }
 

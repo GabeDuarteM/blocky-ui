@@ -1,15 +1,12 @@
-import type { SQL } from "drizzle-orm";
-import { desc, gte, inArray, sql } from "drizzle-orm";
+import type { Column, SQL } from "drizzle-orm";
+import { desc, gte, inArray, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { createPool } from "mysql2/promise";
 import type { TimeRange } from "~/lib/constants";
 import type { DatabaseTarget } from "~/server/config/schema";
 import { cachedConnection } from "~/server/logs/connection-cache";
 import { logEntries } from "~/server/logs/mysql/schema";
-import {
-  BaseSqlLogProvider,
-  containsIgnoringCase,
-} from "~/server/logs/sql/base-provider";
+import { BaseSqlLogProvider, nonAscii } from "~/server/logs/sql/base-provider";
 import type { QueryLogsOptions } from "~/server/logs/types";
 
 const RECENT_SEARCH_ROWS = 65_536;
@@ -91,24 +88,39 @@ export class MySQLLogProvider extends BaseSqlLogProvider {
     return sql`CAST(${logEntries.hostname} AS BINARY)`;
   }
 
+  // The default collation also ignores accents, so "a" would match "ä".
+  protected override lowercaseFilterText(text: Column | string): SQL {
+    return sql`CAST(CONVERT(LOWER(${text}) USING utf8mb4) AS BINARY)`;
+  }
+
   protected override async clientFilter(client: string): Promise<SQL> {
-    const clients = this.mysqlDb
-      .selectDistinct({ name: logEntries.clientName })
-      .from(logEntries)
-      .as("clients");
+    const column = logEntries.clientName;
+    const filter = this.containsIgnoringCase(column, client);
+    if (nonAscii.test(client)) {
+      return filter;
+    }
+
+    // DISTINCT can return "ß" for a group containing "ss". Keep non-ASCII
+    // candidates and let the exact filter check each matching row.
     const matches = await this.mysqlDb
-      .select({ name: clients.name })
-      .from(clients)
-      .where(containsIgnoringCase(clients.name, client))
+      .selectDistinct({ name: column })
+      .from(logEntries)
+      .where(
+        or(
+          filter,
+          sql`LENGTH(CONVERT(${column} USING utf8mb4)) <> CHAR_LENGTH(${column})`,
+        ),
+      )
       .limit(1001);
 
     if (matches.length > 1000) {
-      return super.clientFilter(client);
+      return filter;
     }
 
     const names = matches.flatMap(({ name }) => (name === null ? [] : [name]));
-
-    return names.length ? inArray(logEntries.clientName, names) : sql`false`;
+    return names.length
+      ? sql`${inArray(column, names)} AND ${filter}`
+      : sql`false`;
   }
 
   protected override getClientRankingIndexHints(
