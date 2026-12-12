@@ -67,6 +67,13 @@ export interface QueryLogsResult {
   totalCount: number;
 }
 
+export interface RankingOptions extends LogScope {
+  range: TimeRange;
+  limit?: number;
+  offset: number;
+  filter: "all" | "blocked";
+}
+
 export interface LogProvider {
   close?: () => Promise<void>;
 
@@ -92,21 +99,11 @@ export interface LogProvider {
   ) => Promise<QueriesOverTimeEntry[]>;
 
   getTopDomains: (
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
+    options: RankingOptions,
   ) => Promise<{ items: TopDomainEntry[]; totalCount: number }>;
 
   getTopClients: (
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
+    options: RankingOptions,
   ) => Promise<{ items: TopClientEntry[]; totalCount: number }>;
 
   getQueryTypesBreakdown: (

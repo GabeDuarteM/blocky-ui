@@ -26,8 +26,7 @@ import type {
   QueryLogsOptions,
   QueryLogsResult,
   QueryTypeEntry,
-  TopClientEntry,
-  TopDomainEntry,
+  RankingOptions,
 } from "~/server/logs/types";
 
 /**
@@ -59,11 +58,6 @@ interface SqlQuery extends PromiseLike<Record<string, unknown>[]> {
 }
 
 type SqlFilter = ReturnType<typeof eq>;
-
-interface GroupedTotalsRow {
-  totalCount: number;
-  totalQueriesCount: number;
-}
 
 export interface BaseSqlLogProviderConfig {
   columns: LogEntriesColumns;
@@ -140,12 +134,7 @@ export abstract class BaseSqlLogProvider implements LogProvider {
     return column;
   }
 
-  private buildRangeFilters(
-    options: LogScope & {
-      range: TimeRange;
-      filter: "all" | "blocked";
-    },
-  ): SqlFilter[] {
+  private buildRangeFilters(options: RankingOptions): SqlFilter[] {
     const { startTime } = getTimeRangeConfig(options.range);
     const filters: SqlFilter[] = [
       ...this.scopeFilters(options),
@@ -159,38 +148,12 @@ export abstract class BaseSqlLogProvider implements LogProvider {
     return filters;
   }
 
-  private async getGroupedTotals(options: {
-    filters: SqlFilter[];
-    groupColumn: Column;
-  }): Promise<{ totalCount: number; totalQueriesCount: number }> {
-    const result = await this.select({
-      totalCount: sql<number>`count(distinct coalesce(${options.groupColumn}, '__null__'))`,
-      totalQueriesCount: sql<number>`count(*)`,
-    }).where(and(...options.filters));
-
-    return {
-      totalCount: Number(result[0]?.totalCount ?? 0),
-      totalQueriesCount: Number(result[0]?.totalQueriesCount ?? 0),
-    };
-  }
-
-  private resolveGroupedTotals(options: {
-    row: Record<string, unknown> | undefined;
-    offset: number;
-    filters: SqlFilter[];
-    groupColumn: Column;
-  }): Promise<GroupedTotalsRow> {
-    if (!options.row && options.offset > 0) {
-      return this.getGroupedTotals({
-        filters: options.filters,
-        groupColumn: options.groupColumn,
-      });
-    }
-
-    return Promise.resolve({
-      totalCount: Number(options.row?.totalCount ?? 0),
-      totalQueriesCount: Number(options.row?.totalQueriesCount ?? 0),
-    });
+  private async countGroups(column: Column, filters: SqlFilter[]) {
+    // COUNT(DISTINCT ...) omits the null group that GROUP BY includes.
+    const [row] = await this.select({
+      total: sql<number>`count(distinct ${column}) + case when count(*) > count(${column}) then 1 else 0 end`,
+    }).where(and(...filters));
+    return Number(row?.total ?? 0);
   }
 
   protected hostnameExpression(): SQL {
@@ -426,105 +389,73 @@ export abstract class BaseSqlLogProvider implements LogProvider {
     return fillTimeBuckets(result, startTime, interval, options.range);
   }
 
-  async getTopDomains(
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
-  ): Promise<{ items: TopDomainEntry[]; totalCount: number }> {
+  private async ranking<T>(
+    column: Column,
+    options: RankingOptions,
+    entry: (name: string, count: number) => T,
+    indexHints?: { useIndex: string[] },
+  ) {
     const filters = this.buildRangeFilters(options);
-
-    const query = this.select({
-      domain: this.columns.questionName,
-      count: sql<number>`count(*)`,
-      blocked: sql<number>`sum(case when ${this.columns.responseType} = 'BLOCKED' then 1 else 0 end)`,
-      totalCount: sql<number>`count(*) over ()`,
-      totalQueriesCount: sql<number>`sum(count(*)) over ()`,
-    })
-      .where(and(...filters))
-      .groupBy(sql`${this.columns.questionName}`)
-      .orderBy(
-        desc(sql`count(*)`),
-        asc(this.getTextSortExpression(this.columns.questionName)),
-        asc(this.columns.questionName),
-      );
-    const result = await (options.limit === undefined
-      ? query
-      : query.limit(options.limit).offset(options.offset));
-
-    const { totalQueriesCount, totalCount } = await this.resolveGroupedTotals({
-      row: result[0],
-      offset: options.offset,
-      filters,
-      groupColumn: this.columns.questionName,
-    });
-
-    return {
-      items: result.map((row) => ({
-        domain: typeof row.domain === "string" ? row.domain : "unknown",
-        count: Number(row.count),
-        blocked: Number(row.blocked),
-        percentage:
-          totalQueriesCount > 0
-            ? (Number(row.count) / totalQueriesCount) * 100
-            : 0,
-      })),
-      totalCount,
-    };
-  }
-
-  async getTopClients(
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
-  ): Promise<{ items: TopClientEntry[]; totalCount: number }> {
-    const filters = this.buildRangeFilters(options);
-
     const query = this.select(
       {
-        client: this.columns.clientName,
-        total: sql<number>`count(*)`,
+        name: column,
+        count: sql<number>`count(*)`,
         blocked: sql<number>`sum(case when ${this.columns.responseType} = 'BLOCKED' then 1 else 0 end)`,
         totalCount: sql<number>`count(*) over ()`,
         totalQueriesCount: sql<number>`sum(count(*)) over ()`,
       },
-      this.getClientRankingIndexHints(options.range, options.filter),
+      indexHints,
     )
       .where(and(...filters))
-      .groupBy(sql`${this.columns.clientName}`)
+      .groupBy(sql`${column}`)
       .orderBy(
         desc(sql`count(*)`),
-        asc(this.getTextSortExpression(this.columns.clientName)),
-        asc(this.columns.clientName),
+        asc(this.getTextSortExpression(column)),
+        asc(column),
       );
-    const result = await (options.limit === undefined
+    const rows = await (options.limit === undefined
       ? query
       : query.limit(options.limit).offset(options.offset));
 
-    const { totalQueriesCount, totalCount } = await this.resolveGroupedTotals({
-      row: result[0],
-      offset: options.offset,
-      filters,
-      groupColumn: this.columns.clientName,
-    });
+    const [first] = rows;
+    if (!first) {
+      return {
+        items: [],
+        totalCount:
+          options.offset > 0 ? await this.countGroups(column, filters) : 0,
+      };
+    }
 
+    const total = Number(first.totalQueriesCount);
     return {
-      items: result.map((row) => ({
-        client: typeof row.client === "string" ? row.client : "unknown",
-        total: Number(row.total),
-        blocked: Number(row.blocked),
-        percentage:
-          totalQueriesCount > 0
-            ? (Number(row.total) / totalQueriesCount) * 100
-            : 0,
-      })),
-      totalCount,
+      totalCount: Number(first.totalCount),
+      items: rows.map((row) => {
+        const name = typeof row.name === "string" ? row.name : "unknown";
+        const count = Number(row.count);
+        return {
+          ...entry(name, count),
+          blocked: Number(row.blocked),
+          percentage: (count / total) * 100,
+        };
+      }),
     };
+  }
+
+  getTopDomains(options: RankingOptions) {
+    return this.ranking(
+      this.columns.questionName,
+      options,
+      (domain, count) => ({ domain, count }),
+    );
+  }
+
+  getTopClients(options: RankingOptions) {
+    return this.ranking(
+      this.columns.clientName,
+      options,
+      (client, total) => ({ client, total }),
+      this.getClientRankingIndexHints(options.range, options.filter),
+    );
   }
 
   async getQueryTypesBreakdown(

@@ -13,9 +13,8 @@ import type {
   LogScope,
   QueryLogFilters,
   QueryLogsOptions,
+  RankingOptions,
 } from "~/server/logs/types";
-
-type RankingOptions = Parameters<LogProvider["getTopDomains"]>[0];
 
 export class CsvLogProvider implements LogProvider {
   private readonly reader = createCsvReader();

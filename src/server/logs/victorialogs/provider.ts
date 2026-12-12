@@ -11,8 +11,7 @@ import type {
   QueryLogsOptions,
   QueryLogsResult,
   QueryTypeEntry,
-  TopClientEntry,
-  TopDomainEntry,
+  RankingOptions,
 } from "~/server/logs/types";
 
 // Base filter that identifies blocky query-log entries in VictoriaLogs.
@@ -102,15 +101,12 @@ export class VictoriaLogsProvider implements LogProvider {
 
   private async queryRaw(
     logql: string,
-    params: { start?: string; limit?: number } = {},
+    start?: string,
   ): Promise<Record<string, string>[]> {
     try {
       const searchParams = new URLSearchParams({ query: logql });
-      if (params.start) {
-        searchParams.set("start", params.start);
-      }
-      if (params.limit !== undefined) {
-        searchParams.set("limit", String(params.limit));
+      if (start) {
+        searchParams.set("start", start);
       }
 
       const text = await this.client
@@ -175,15 +171,15 @@ export class VictoriaLogsProvider implements LogProvider {
     const [totalRows, blockedRows, cachedRows] = await Promise.all([
       this.queryRaw(
         `${base} | stats by (_time:${bucket}) count() as total | sort by (_time asc)`,
-        { start },
+        start,
       ),
       this.queryRaw(
         `${base} AND response_type:BLOCKED | stats by (_time:${bucket}) count() as blocked | sort by (_time asc)`,
-        { start },
+        start,
       ),
       this.queryRaw(
         `${base} AND response_type:CACHED | stats by (_time:${bucket}) count() as cached | sort by (_time asc)`,
-        { start },
+        start,
       ),
     ]);
 
@@ -221,123 +217,52 @@ export class VictoriaLogsProvider implements LogProvider {
     );
   }
 
-  async getTopDomains(
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
-  ): Promise<{ items: TopDomainEntry[]; totalCount: number }> {
-    const { range, filter } = options;
-    const start = rangeToVlStart(range);
+  private async ranking<T>(
+    field: "question_name" | "client_names",
+    options: RankingOptions,
+    entry: (name: string, count: number) => T,
+  ) {
+    const start = rangeToVlStart(options.range);
     const { base, pagination } = rankedQuery(options);
-
-    const [dataRows, countResult, totalQueriesResult] = await Promise.all([
+    const grouped = `${base} | stats by (${field}) count() as count`;
+    const [rows, [totals]] = await Promise.all([
       this.queryRaw(
-        `${base} | stats by (question_name) count() as count | format "<lc:question_name>" as __qname_sort | sort by (count desc, __qname_sort asc) ${pagination}`,
-        { start },
+        `${grouped}, count() if (response_type:BLOCKED) as blocked | format "<lc:${field}>" as __name_sort | sort by (count desc, __name_sort asc) ${pagination}`,
+        start,
       ),
-      // Number of distinct domains (for pagination totalCount).
-      // count_uniq excludes empty-string values so chained stats is used
-      // instead: group by field first (includes empty-string group for null
-      // entries seeded as ""), then count the resulting groups.
+      // Count groups after aggregation because count_uniq skips empty names.
       this.queryRaw(
-        `${base} | stats by (question_name) count() | stats count() as total`,
-        { start },
+        `${grouped} | stats count() as groups, sum(count) as queries`,
+        start,
       ),
-      this.queryRaw(`${base} | stats count() as n`, { start }),
     ]);
 
-    const totalCount = Number(countResult[0]?.total ?? 0);
-    const totalQueries = Number(totalQueriesResult[0]?.n ?? 0);
-
-    const items = dataRows.map((r) => {
-      const count = Number(r.count);
-      const domain = r.question_name || "unknown";
-      return {
-        domain,
-        count,
-        blocked: filter === "blocked" ? count : 0,
-        percentage: totalQueries > 0 ? (count / totalQueries) * 100 : 0,
-      };
-    });
-
-    if (filter === "all" && items.length > 0) {
-      const blockedRows = await this.queryRaw(
-        `${scopeQuery(options)} AND response_type:BLOCKED | stats by (question_name) count() as blocked`,
-        { start },
-      );
-      const blockedByDomain = new Map(
-        blockedRows.map((r) => [
-          r.question_name || "unknown",
-          Number(r.blocked),
-        ]),
-      );
-      for (const item of items) {
-        item.blocked = blockedByDomain.get(item.domain) ?? 0;
-      }
-    }
-
-    return { items, totalCount };
+    const total = Number(totals?.queries ?? 0);
+    return {
+      totalCount: Number(totals?.groups ?? 0),
+      items: rows.map((row) => {
+        const count = Number(row.count);
+        return {
+          ...entry(row[field] || "unknown", count),
+          blocked: Number(row.blocked),
+          percentage: total > 0 ? (count / total) * 100 : 0,
+        };
+      }),
+    };
   }
 
-  async getTopClients(
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
-  ): Promise<{ items: TopClientEntry[]; totalCount: number }> {
-    const { range, filter } = options;
-    const start = rangeToVlStart(range);
-    const { base, pagination } = rankedQuery(options);
+  getTopDomains(options: RankingOptions) {
+    return this.ranking("question_name", options, (domain, count) => ({
+      domain,
+      count,
+    }));
+  }
 
-    const [dataRows, countResult, totalQueriesResult] = await Promise.all([
-      this.queryRaw(
-        `${base} | stats by (client_names) count() as total | format "<lc:client_names>" as __client_sort | sort by (total desc, __client_sort asc) ${pagination}`,
-        { start },
-      ),
-      // Same chained-stats pattern as getTopDomains for null-entry inclusion.
-      this.queryRaw(
-        `${base} | stats by (client_names) count() | stats count() as total`,
-        { start },
-      ),
-      this.queryRaw(`${base} | stats count() as n`, { start }),
-    ]);
-
-    const totalCount = Number(countResult[0]?.total ?? 0);
-    const totalQueries = Number(totalQueriesResult[0]?.n ?? 0);
-
-    const items = dataRows.map((r) => {
-      const total = Number(r.total);
-      const client = r.client_names || "unknown";
-      return {
-        client,
-        total,
-        blocked: filter === "blocked" ? total : 0,
-        percentage: totalQueries > 0 ? (total / totalQueries) * 100 : 0,
-      };
-    });
-
-    if (filter === "all" && items.length > 0) {
-      const blockedRows = await this.queryRaw(
-        `${scopeQuery(options)} AND response_type:BLOCKED | stats by (client_names) count() as blocked`,
-        { start },
-      );
-      const blockedByClient = new Map(
-        blockedRows.map((r) => [
-          r.client_names || "unknown",
-          Number(r.blocked),
-        ]),
-      );
-      for (const item of items) {
-        item.blocked = blockedByClient.get(item.client) ?? 0;
-      }
-    }
-
-    return { items, totalCount };
+  getTopClients(options: RankingOptions) {
+    return this.ranking("client_names", options, (client, total) => ({
+      client,
+      total,
+    }));
   }
 
   async getQueryTypesBreakdown(
@@ -346,7 +271,7 @@ export class VictoriaLogsProvider implements LogProvider {
   ): Promise<QueryTypeEntry[]> {
     const rows = await this.queryRaw(
       `${scopeQuery(scope)} | stats by (question_type) count() as count | format "<lc:question_type>" as __qtype_sort | sort by (count desc, __qtype_sort asc)`,
-      { start: rangeToVlStart(range) },
+      rangeToVlStart(range),
     );
     const totalCount = rows.reduce((s, r) => s + Number(r.count), 0);
     return rows.map((r) => {
@@ -408,13 +333,7 @@ function logQuery(options: QueryLogFilters): string {
   return filters.join(" AND ");
 }
 
-function rankedQuery(
-  options: LogScope & {
-    filter: "all" | "blocked";
-    limit?: number;
-    offset: number;
-  },
-) {
+function rankedQuery(options: RankingOptions) {
   const base = scopeQuery(options);
   return {
     base:
