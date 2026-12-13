@@ -26,20 +26,6 @@ const sourceSchema = z
     }),
   ])
   .superRefine((source, ctx) => {
-    if (
-      (source.type === "postgresql" || source.type === "timescale") &&
-      typeof source.target !== "string" &&
-      !source.target.host.startsWith("file:") &&
-      source.target.host.includes(":")
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["target", "host"],
-        message:
-          "Due to upstream driver limitations, IPv6 addresses are not supported here. Use a hostname or IPv4 address.",
-      });
-    }
-
     if (source.type === "console" && !source.consoleProvider) {
       ctx.addIssue({
         code: "custom",

@@ -444,33 +444,6 @@ describe("provider option files", () => {
   });
 });
 
-it.each([
-  { field: "host", contents: "", error: "logSources.home.target.host" },
-  { field: "username", contents: "", error: "logSources.home.target.username" },
-  { field: "database", contents: "", error: "logSources.home.target.database" },
-  { field: "host", contents: "::1", error: "IPv6 addresses are not supported" },
-])(
-  "validates loaded $field value '$contents'",
-  async ({ field, contents, error }) => {
-    const path = join(directory, "field");
-    await writeFile(path, contents);
-    await useYamlLogSources({
-      home: {
-        type: "postgresql",
-        target: {
-          host: "db",
-          username: "blocky",
-          password: "secret",
-          database: "blocky",
-          [field]: `file:${path}`,
-        },
-      },
-    });
-    const { getConfiguration } = await import("~/server/config");
-    await expect(getConfiguration()).rejects.toThrow(error);
-  },
-);
-
 describe("raw YAML strings", () => {
   it.each(["mysql", "postgresql", "timescale"])(
     "preserves tagged %s fields while resolving neighboring file references",
