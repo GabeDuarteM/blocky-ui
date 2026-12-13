@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "entry": ["drizzle.config.*.ts"],
+  "entry": ["drizzle.config.*.ts", "src/server/logs/__tests__/containers.ts"],
   "ignoreBinaries": ["podman"],
   "ignoreExportsUsedInFile": {
     "interface": true,

@@ -1,0 +1,222 @@
+[
+  {
+    "reason": "The result law checks decoded column values.",
+    "evidence": "The SQL matrix returned the same timestamps, durations and nulls when Drizzle selected columns directly instead of wrapping them with mapWith.",
+    "gaps": {
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.select:value-undefined:b58b6e2a6df905d24ef29349": "d72b554249df988a733387b1"
+    }
+  },
+  {
+    "reason": "The aggregate queries return one row even for empty input.",
+    "evidence": "Without GROUP BY, COUNT returns zero and MAX returns a null field. Removing optional access did not affect the empty-table results.",
+    "gaps": {
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.countGroups:optional-chain:e29967146b98d77b3ea5895f": "f112be22c694afcfa802ccb4",
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.getQueryLogCount:optional-chain:c47914cb8f655fdef7f33c41": "220513535a528abf8af1d25e",
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.getQueryLogSnapshot:optional-chain:e39d235b9cb737418160c884": "220513535a528abf8af1d25e",
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.getQueryLogCountSince:optional-chain:803412e8ff5b9e1dcce5480f": "220513535a528abf8af1d25e",
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.getQueryTypesBreakdown:optional-chain:08fa3379c26dce8ee3df052a": "f112be22c694afcfa802ccb4"
+    }
+  },
+  {
+    "reason": "The extra SQL round trips preserve the page.",
+    "evidence": "At offset zero the first query can fetch IDs instead of rows. An empty filter list adds no predicate, and rechecking an empty page still returned zero rows and groups.",
+    "gaps": {
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.readQueryLogRows:binary-swap:e839ffdef1a22185727406d8": "8c8017d2050b90230bce3910",
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.readQueryLogRows:binary-swap:f02a6f2a269a33437440435a": "8c8017d2050b90230bce3910",
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.readQueryLogRows:binary-swap:29feea61bd57713b17459c37": "8c8017d2050b90230bce3910",
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.ranking:binary-swap:bbd88972840a175700a71e63": "a57d57453bd79ef99bba69d7"
+    }
+  },
+  {
+    "reason": "Index choice is a performance question.",
+    "evidence": "The client ranking results agreed with and without the MySQL PRIMARY hint. A latency or query-plan change needs a separate benchmark.",
+    "gaps": {
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.getTopClients:value-undefined:81eacc5590e2756e4ab3ebb9": "f112be22c694afcfa802ccb4",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:return-undefined:72da43d6fd2b361c0b11392d": "14f458c231945f660864c3e1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:e0f6362c7405454086f46d96": "14f458c231945f660864c3e1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:d541674908ceb8b65e9dc34c": "f1d6660fccdcff6e5c329fbb",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:8fafa2923eda190bc58e9f6b": "14f458c231945f660864c3e1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:6e4149fe889c35f96276eb2e": "f1d6660fccdcff6e5c329fbb",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:1098c8a2fad63d20848ecad2": "f1d6660fccdcff6e5c329fbb",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:field-drop:01a54108e2152e8c672aef36": "14f458c231945f660864c3e1"
+    }
+  },
+  {
+    "reason": "A nonempty group has a positive total in a stable dataset.",
+    "evidence": "The percentage division only runs for returned groups. Concurrent writes between the two VictoriaLogs queries remain outside this check.",
+    "gaps": {
+      "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.getQueryTypesBreakdown:binary-swap:8cc84aa1c957fed64a8e92a7": "2683ab4727355faa0d33679e",
+      "src/server/logs/victorialogs/provider.ts#VictoriaLogsProvider.ranking:binary-swap:9e4fc8c1b9d66e629a4bf059": "bbc2b8251abce2f679fcb3f6",
+      "src/server/logs/victorialogs/provider.ts#VictoriaLogsProvider.getQueryTypesBreakdown:binary-swap:6c1733f19c277d09827ea3a7": "86b58d47d54a8b6db9ccfffe"
+    }
+  },
+  {
+    "reason": "The supported SQL schemas supply numeric or null durations.",
+    "evidence": "The drivers returned numbers or null. Converting a number again left the value unchanged and the string conversion branch was never required.",
+    "gaps": {
+      "src/server/logs/sql/base-provider.ts#toNullableNumber:binary-swap:ed34694ec69a9d83bdf0e703": "8c8017d2050b90230bce3910",
+      "src/server/logs/sql/base-provider.ts#toNullableNumber:value-undefined:bcba7440ca5a37271d9a90ce": "f7221046a57c5ff5630e12ff"
+    }
+  },
+  {
+    "reason": "A zero-size page remains empty.",
+    "evidence": "Without the early return the final slice still has length zero. The dashboard requests positive page sizes.",
+    "gaps": {
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:if-false:8eb27bf2899c659c1c3fdbf1": "2ffd78be42704bd84a35058d"
+    }
+  },
+  {
+    "reason": "A separate integration test checks the cost of paging.",
+    "evidence": "The first-page case in src/server/logs/csv/provider.test.ts observed three scans instead of one with each of these changes. Keep that coverage until the oracle measures this behavior.",
+    "witness": {
+      "file": "src/server/logs/csv/provider.test.ts",
+      "hash": "0a41567cc9a454bac8dd887a"
+    },
+    "gaps": {
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:binary-swap:998179188da9714904bdc94c": "86fbb9aee644a9699adb5008",
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:binary-swap:bab5d310e9a1469da3a02d78": "86fbb9aee644a9699adb5008",
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:if-false:8b110ac7ffa19ec3170aa87b": "2ffd78be42704bd84a35058d",
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:value-undefined:58f8be6eddffccc3725709db": "86fbb9aee644a9699adb5008"
+    }
+  },
+  {
+    "reason": "File selection already orders the paths.",
+    "evidence": "listCsvFiles supplies sorted dated files or a single legacy file. The comparator never compares two undated paths, and a stable sort keeps the existing tie order.",
+    "gaps": {
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:optional-chain:3dac4b4d9d44729f2340a159": "86fbb9aee644a9699adb5008",
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:optional-chain:8dffa4e7637645ccdbe2aff8": "86fbb9aee644a9699adb5008",
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:value-undefined:40f37e68b7dd7d8119783300": "1d27139a3366e3858a3169c6"
+    }
+  },
+  {
+    "reason": "The page law permits either order for tied timestamps.",
+    "evidence": "Three equal timestamps from different files changed client order in the replay. The same three rows remained. Revisit if the contract specifies a tie breaker.",
+    "gaps": {
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:binary-swap:7d5dd4380245fc75c07931b2": "ee21cbf29993ee55b81f6c62"
+    }
+  },
+  {
+    "reason": "The downstream range calculation supplies a default clock.",
+    "evidence": "Omitting the clock at the CSV grouping call still invoked the range helper with its current-time default. The fixed-clock rankings agreed.",
+    "gaps": {
+      "src/server/logs/csv/provider.ts#CsvLogProvider.groups:value-undefined:f593b43c00d4eb6fa470e007": "1c177483259956851a2db29a"
+    }
+  },
+  {
+    "reason": "The query type breakdown already uses all responses from offset zero.",
+    "evidence": "The unbounded slice starts at zero and the response filter only narrows blocked requests. Omitting these options left the counts unchanged.",
+    "gaps": {
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryTypesBreakdown:field-drop:cf676a1b07cb83f1889f0bd6": "1c177483259956851a2db29a",
+      "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryTypesBreakdown:field-drop:a9c53766f0ea782ab81aa4a9": "1c177483259956851a2db29a"
+    }
+  },
+  {
+    "reason": "Changing when MySQL tries a recent window can change query cost.",
+    "evidence": "The retained-history replay with 70,000 rows returned the same dense, sparse and deep pages on these routes. The small generated datasets cannot reach the recent-window boundary.",
+    "gaps": {
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:9c500ebac69d4be47a30d8f9": "36bafbe7369eb0ddaf75a946",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:d71576cd5fc7bae99a4a6020": "36bafbe7369eb0ddaf75a946",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:193b1d4a1cf5318af75ccc5f": "bf6e3b365be9cc44e76eac11",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:982fbe072ea9c38c08d389c9": "bf6e3b365be9cc44e76eac11",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:39e01ba493e2c8da47e6602c": "bf6e3b365be9cc44e76eac11",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:drop-not:8df813163a54d9dfb75d74d3": "36bafbe7369eb0ddaf75a946",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:8f69357b0f76542465a70362": "ff6839372a073a91a9917638",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:e59faf9f6943a839e6bf9991": "36bafbe7369eb0ddaf75a946",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:2d666fd20b4245a27d3cb348": "d20166eeaf0f618428b07222",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:arithmetic-swap:23f70fd221344e2b07a6253f": "36bafbe7369eb0ddaf75a946",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:4c1c1138669b25c802bde7ef": "ff6839372a073a91a9917638",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:91e892d5a3f0f4a4cc4b8960": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:23ad9a8516da01afe5ff0da6": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:e61f815f6471861da364ad35": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:b2362bbce90dab4fd2d3f780": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:field-drop:b5056b31b42ea94e855a3d6c": "81890e4b36b2b698f10cfe7b"
+    }
+  },
+  {
+    "reason": "The retained-history integration test covers the missing MySQL fallback paths.",
+    "evidence": "The dense and sparse searches in src/server/logs/__tests__/mysql-query-paths.test.ts caught these changes with 70,000 rows. Keep this test until an oracle covers that size.",
+    "witness": {
+      "file": "src/server/logs/__tests__/mysql-query-paths.test.ts",
+      "hash": "77d84d3e4ecbcd18514c192a"
+    },
+    "gaps": {
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:93bc1335946b1935b9e0e60a": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:de0e7aea2108b8d7d17d1f95": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:92ea01657e38eb5a5c8d30f8": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:return-undefined:8b85c10578cf381afb55dadc": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:return-undefined:5409c2e428d8fcc430136d46": "81890e4b36b2b698f10cfe7b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:1e574a260b36d8e1eb2c9b15": "81890e4b36b2b698f10cfe7b"
+    }
+  },
+  {
+    "reason": "Using the full client predicate sooner preserves the matches.",
+    "evidence": "The direct predicate and indexed lookup both found ss when MySQL grouped it with ß. Both returned 1,000 matches at the threshold and excluded an accent-only match. The overflow history still checks for truncation.",
+    "gaps": {
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:if-true:efae2dab1d586f65a58a4882": "36bafbe7369eb0ddaf75a946",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:binary-swap:59867f8b3ea3b03cb9cabdc2": "d20166eeaf0f618428b07222",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:if-true:a0c6c5521232c6016d3e6232": "36bafbe7369eb0ddaf75a946"
+    }
+  },
+  {
+    "reason": "The final predicate filters the client candidates again.",
+    "evidence": "Without the lookup condition, MySQL returned six candidate names instead of two. Both queries returned only ss after the final filter, and the overflow history verified the fallback when the candidate list exceeds 1,000 names.",
+    "gaps": {
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:value-undefined:215b422a141b22f70baa0e44": "bf6e3b365be9cc44e76eac11"
+    }
+  },
+  {
+    "reason": "The MySQL integration suite exercises the default range clock.",
+    "evidence": "The ranking query in src/server/logs/__tests__/mysql-query-paths.test.ts failed with the default removed. Chart callers that pass an explicit clock do not exercise this path.",
+    "witness": {
+      "file": "src/server/logs/__tests__/mysql-query-paths.test.ts",
+      "hash": "77d84d3e4ecbcd18514c192a"
+    },
+    "gaps": {
+      "src/server/logs/aggregation-utils.ts#getTimeRangeConfig:value-undefined:514768d3fae973077b066c93": "36b7e181432256c9d256c7bf"
+    }
+  },
+  {
+    "reason": "The mutation prevents oracle registration.",
+    "evidence": "Removing the one-hour configuration caused the CSV module to read interval from undefined during initialization. The runner reports a setup error before any law runs.",
+    "gaps": {
+      "src/server/logs/aggregation-utils.ts#getTimeRangeConfig:return-undefined:dd319d357edfcc101f060fd9": "b62322b7a5e9dfba01407cd5"
+    }
+  },
+  {
+    "reason": "The chart providers filter older entries before filling buckets.",
+    "evidence": "The forced branch threw for an out-of-range bucket in a direct probe. Provider queries excluded it before the helper ran.",
+    "gaps": {
+      "src/server/logs/aggregation-utils.ts#fillQueriesOverTime:if-true:06a5eff7bc011c69e3b31928": "74f13263a72e43b7d9efc455"
+    }
+  },
+  {
+    "reason": "The current result law covers successful VictoriaLogs responses.",
+    "evidence": "A malformed response lost the parser error cause in a separate probe. The user-facing diagnostic stayed generic. The cause chain remains outside this law.",
+    "gaps": {
+      "src/server/logs/victorialogs/provider.ts#VictoriaLogsProvider.queryRaw:field-drop:5f63f71efa218bd54d6c82fb": "166fc699b810be518d0756e9"
+    }
+  },
+  {
+    "reason": "VictoriaLogs supplies an aggregate row even for empty results.",
+    "evidence": "The ungrouped stats calls returned one row in the empty dataset replay. A missing or malformed response would require a separate error history.",
+    "gaps": {
+      "src/server/logs/victorialogs/provider.ts#VictoriaLogsProvider.getQueryLogCount:optional-chain:7abf659235e656a8e211483a": "6913d488a551773ea04261d7",
+      "src/server/logs/victorialogs/provider.ts#VictoriaLogsProvider.ranking:optional-chain:842c1cde9be4c2122804f5ab": "644ad0f0e1cdd88650317f46",
+      "src/server/logs/victorialogs/provider.ts#VictoriaLogsProvider.ranking:optional-chain:7994b8a1edae3daa488bcd6f": "644ad0f0e1cdd88650317f46"
+    }
+  },
+  {
+    "reason": "VictoriaLogs has no numeric query ID.",
+    "evidence": "The mutation omitted the ID instead of returning null. The provider type permits both and the row oracle normalizes them.",
+    "gaps": {
+      "src/server/logs/victorialogs/provider.ts#mapEntry:field-drop:84725f526cfc7381fa323a39": "6913d488a551773ea04261d7"
+    }
+  },
+  {
+    "reason": "Always using Unicode matching preserves results but skips the SQLite optimization.",
+    "evidence": "On one million synthetic rows, searching for google returned the same 60,415 matches with both predicates. The Unicode-only version made 1,000,901 JavaScript calls and took 369 ms. The optimized version made 3,090 calls and took 194 ms. Timings are medians of nine alternating runs.",
+    "gaps": {
+      "src/server/logs/sqlite/provider.ts#compareIgnoringCase:if-true:60c9a840ac2b553bae188790": "9072610e4b7e98121cafe60e"
+    }
+  }
+]

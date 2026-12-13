@@ -6,6 +6,7 @@
 .pnp.js
 
 # testing
+/.oracle-gaps-*/
 /coverage
 /playwright-report/
 /test-results/

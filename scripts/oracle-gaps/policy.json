@@ -1,0 +1,16 @@
+[
+  {
+    "reason": "The checker compares statements and ignores the program's source type.",
+    "evidence": "Omitting sourceType changed the program to script mode but produced identical statement trees in all 50 test files, including those with Vitest imports.",
+    "gaps": {
+      "scripts/test-policy.ts#statements:field-drop:ec951198aeb3e5e238371d58": "3cedcc7b0e0a84ac7bb79eb1"
+    }
+  },
+  {
+    "reason": "A parsed expression statement has a first token.",
+    "evidence": "All 871 call statements in 50 test files had a token at the statement's starting offset. Direct access returned the same name in the mutation run.",
+    "gaps": {
+      "scripts/test-policy.ts#collect:optional-chain:d8041506393a5e3a200ab123": "3cedcc7b0e0a84ac7bb79eb1"
+    }
+  }
+]
