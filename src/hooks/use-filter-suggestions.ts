@@ -7,9 +7,7 @@ import type { TimeRange } from "~/lib/constants";
 import { useTRPC } from "~/trpc/react";
 
 export type FilterValue =
-  | { type: "domain"; value: string }
-  | { type: "client"; value: string }
-  | null;
+  { type: "domain"; value: string } | { type: "client"; value: string } | null;
 
 interface DomainSuggestion {
   domain: string;

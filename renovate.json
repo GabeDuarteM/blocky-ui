@@ -17,11 +17,7 @@
     },
     {
       "groupName": "tailwind",
-      "matchPackageNames": [
-        "tailwindcss{/,}**",
-        "@tailwindcss/**",
-        "tailwind-merge{/,}**"
-      ]
+      "matchPackageNames": ["tailwindcss{/,}**", "@tailwindcss/**", "cn"]
     },
     {
       "groupName": "t3-env",

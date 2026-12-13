@@ -47,12 +47,13 @@ async function openProviders() {
     : await (await import("./containers")).startOracleDatabases();
   const mysql = new MySQLLogProvider({ target: targets.mysql });
   const pg = new PostgreSQLLogProvider({ target: targets.postgres });
-  const writer = await createConnection(targets.mysql).catch(
-    async (error: unknown) => {
-      await Promise.all([mysql.close(), pg.close(), stop?.()]);
-      throw error;
-    },
-  );
+  const writer = await createConnection({
+    uri: targets.mysql,
+    allowPublicKeyRetrieval: true,
+  }).catch(async (error: unknown) => {
+    await Promise.all([mysql.close(), pg.close(), stop?.()]);
+    throw error;
+  });
   const pgWriter = postgres(targets.postgres, { onnotice: () => undefined });
 
   // VictoriaLogs is append-only. A new tenant gives each history an empty log.

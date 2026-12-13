@@ -21,10 +21,47 @@ function syntaxKey(statement: object, suiteBody?: object) {
   });
 }
 
-function statements(filePath: string, text: string) {
-  const { body, tokens } = parse(text, { filePath, sourceType: "module" });
+type Program = ReturnType<typeof parse>;
+type ProgramStatement = Program["body"][number];
 
-  function callOf(statement: (typeof body)[number]) {
+// The names a declaration binds, when it runs no code as the file loads.
+function inertNames(statement: ProgramStatement) {
+  switch (statement.type) {
+    case "FunctionDeclaration":
+      return statement.id ? [statement.id.name] : undefined;
+    case "TSTypeAliasDeclaration":
+    case "TSInterfaceDeclaration":
+      return [statement.id.name];
+    case "VariableDeclaration": {
+      if (statement.kind === "using" || statement.kind === "await using") {
+        return;
+      }
+      const names: string[] = [];
+      for (const { id, init } of statement.declarations) {
+        const inert =
+          init === null ||
+          init.type === "Literal" ||
+          init.type === "ArrowFunctionExpression" ||
+          init.type === "FunctionExpression" ||
+          (init.type === "TemplateLiteral" && init.expressions.length === 0);
+        if (id.type !== "Identifier" || !inert) {
+          return;
+        }
+        names.push(id.name);
+      }
+      return names;
+    }
+    default:
+      return;
+  }
+}
+
+function statements(
+  { body, tokens }: Program,
+  text: string,
+  referenced: ReadonlySet<string>,
+) {
+  function callOf(statement: ProgramStatement) {
     if (
       statement.type === "ExpressionStatement" &&
       statement.expression.type === "CallExpression"
@@ -78,7 +115,12 @@ function statements(filePath: string, text: string) {
       result.push({
         line,
         key: syntaxKey(statement),
-        removable: name === "it" || name === "test" || name === "describe",
+        removable:
+          name === "it" ||
+          name === "test" ||
+          name === "describe" ||
+          (inertNames(statement)?.every((bound) => !referenced.has(bound)) ??
+            false),
       });
     }
     return result;
@@ -107,5 +149,21 @@ function firstEdit(
 }
 
 export function legacyTestEdit(file: string, before: string, after: string) {
-  return firstEdit(statements(file, before), statements(file, after));
+  const prior = parse(before, { filePath: file, sourceType: "module" });
+  const next = parse(after, { filePath: file, sourceType: "module" });
+  const referenced = new Set(
+    next.tokens
+      .filter(({ type }) => type === "Identifier" || type === "JSXIdentifier")
+      .map(({ value }) =>
+        value.replace(/\\u(?:\{[0-9a-f]+\}|[0-9a-f]{4})/giu, (sequence) =>
+          String.fromCodePoint(
+            Number.parseInt(sequence.replace(/[\\u{}]/gu, ""), 16),
+          ),
+        ),
+      ),
+  );
+  return firstEdit(
+    statements(prior, before, referenced),
+    statements(next, after, referenced),
+  );
 }

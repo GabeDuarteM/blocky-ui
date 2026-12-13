@@ -27,7 +27,7 @@ oracleProperty({
   ],
   law: {
     statement:
-      "A legacy suite can only lose whole tests and unused imports. Its remaining tests stay in order and in the same suite.",
+      "A legacy suite can only lose whole tests, unused imports, and declarations that run nothing when the file loads and that nothing left refers to. Its remaining tests stay in order and in the same suite.",
     authority: "Contributing guide, oracle-first testing.",
     limits:
       "Parameterized suites with repeated titles and at most six original cases.",
@@ -79,6 +79,14 @@ oracleProperty({
     const deletion = subsets.some((cases) => cases.join() === after.join());
     return {
       removeUnusedImport: deletion,
+      removeInertDeclarations: deletion,
+      removeEffectfulDeclaration: false,
+      removeReferencedDeclaration:
+        deletion && after.every((value) => value === 0),
+      removeComponentUsedInJsx: false,
+      removeEscapedReference: false,
+      removeUsingDeclaration: false,
+      removeAwaitUsingDeclaration: false,
       functionSuite: deletion,
       changeImport: false,
       appendImport: false,
@@ -97,6 +105,10 @@ oracleProperty({
     const updated = render(after, imports, "() =>");
     const promise = (afterReturn: string, beforeValue = "") =>
       `it("checks", () => { return${afterReturn}Promise.resolve(${beforeValue}${before.length}n); });`;
+    const withDeclarations = (text: string, declarations: string) =>
+      text.replace("process.env.TZ", `${declarations}\nprocess.env.TZ`);
+    const inert =
+      "const pattern = /result/u;\nlet pending;\nconst label = `result`;\nconst render = () => 1;\nfunction setup() {}\ntype Row = { id: number };\ninterface Item {}";
     const withCleanup = (text: string) =>
       text.replace("() => {\n", "() => {\nafterEach(cleanup);\n");
     const allowed = (next: string, prior = original) => {
@@ -114,6 +126,34 @@ oracleProperty({
       detachPromise: allowed(promise("\n"), promise(" ")),
       wrapPromise: allowed(promise(" ", "\n"), promise(" ")),
       removeUnusedImport: allowed(updated),
+      removeInertDeclarations: allowed(
+        updated,
+        withDeclarations(original, inert),
+      ),
+      removeEffectfulDeclaration: allowed(
+        updated,
+        withDeclarations(original, "const server = setup();"),
+      ),
+      removeReferencedDeclaration: allowed(
+        updated,
+        withDeclarations(original, "const run = () => 2;"),
+      ),
+      removeComponentUsedInJsx: allowed(
+        updated,
+        withDeclarations(original, "const Example = () => null;"),
+      ),
+      removeEscapedReference: allowed(
+        `${updated}\nB\\u{6f}ol\\u0065an();`,
+        `${withDeclarations(original, "const Boolean = () => false;")}\nB\\u{6f}ol\\u0065an();`,
+      ),
+      removeUsingDeclaration: allowed(
+        updated,
+        withDeclarations(original, "using cleanup = null;"),
+      ),
+      removeAwaitUsingDeclaration: allowed(
+        updated,
+        withDeclarations(original, "await using cleanup = null;"),
+      ),
       functionSuite: allowed(
         render(after, imports, "function ()"),
         render(before, imports, "function ()"),
@@ -152,6 +192,13 @@ oracleProperty({
             detachPromise: false,
             wrapPromise: true,
             removeUnusedImport: true,
+            removeInertDeclarations: true,
+            removeEffectfulDeclaration: false,
+            removeReferencedDeclaration: false,
+            removeComponentUsedInJsx: false,
+            removeEscapedReference: false,
+            removeUsingDeclaration: false,
+            removeAwaitUsingDeclaration: false,
             functionSuite: true,
             changeImport: false,
             appendImport: false,

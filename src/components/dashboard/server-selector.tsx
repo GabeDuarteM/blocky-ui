@@ -88,7 +88,7 @@ function BlockingLabel({ server }: { server: PickerServer }) {
     >
       {blockingLabel}
       {!server.blocking && server.disabledGroups?.length
-        ? ` · ${server.disabledGroups?.join(", ")}`
+        ? ` · ${server.disabledGroups.join(", ")}`
         : null}
     </StatusBadge>
   );

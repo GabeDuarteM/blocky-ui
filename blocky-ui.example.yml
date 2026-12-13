@@ -56,9 +56,7 @@ logSources:
     # host, username, database, password, and nested options.
     # Add !raw as an escape hatch when the value itself must start with file:.
     target:
-      # Address accessible from BlockyUI. PostgreSQL and Timescale currently
-      # require a hostname or IPv4 address due to an upstream driver limitation.
-      # https://github.com/porsager/postgres/pull/663
+      # Address accessible from BlockyUI.
       host: mariadb
       # Optional. Uses the database driver's default when omitted.
       port: 3306

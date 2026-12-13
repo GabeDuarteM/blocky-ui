@@ -5,6 +5,7 @@ import { createPool } from "mysql2/promise";
 import type { TimeRange } from "~/lib/constants";
 import type { DatabaseTarget } from "~/server/config/schema";
 import { cachedConnection } from "~/server/logs/connection-cache";
+import { publicKeyRetrieval } from "~/server/logs/mysql/public-key-retrieval";
 import { logEntries } from "~/server/logs/mysql/schema";
 import { BaseSqlLogProvider, nonAscii } from "~/server/logs/sql/base-provider";
 import type { QueryLogsOptions } from "~/server/logs/types";
@@ -22,11 +23,16 @@ export class MySQLLogProvider extends BaseSqlLogProvider {
   }) {
     const pool = cachedConnection(options.target, options.connections, () => {
       if (typeof options.target === "string") {
-        return createPool({ uri: options.target, timezone: "+00:00" });
+        return createPool({
+          uri: options.target,
+          timezone: "+00:00",
+          ...publicKeyRetrieval(options.target),
+        });
       }
       const { username, options: driverOptions, ...settings } = options.target;
       return createPool({
         timezone: "+00:00",
+        ...publicKeyRetrieval(),
         ...structuredClone(driverOptions),
         ...settings,
         user: username,

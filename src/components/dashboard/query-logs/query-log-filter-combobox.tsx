@@ -25,8 +25,7 @@ import {
 import { cn } from "~/lib/utils";
 
 export type QueryLogFilter =
-  | FilterValue
-  | { type: "domain-search"; value: string };
+  FilterValue | { type: "domain-search"; value: string };
 
 const filterLabels = {
   "domain-search": "Contains",

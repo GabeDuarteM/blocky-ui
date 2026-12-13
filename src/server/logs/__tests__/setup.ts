@@ -156,12 +156,18 @@ export async function setupMysql(entries: LogEntry[], password = "test") {
   const { startMysql } = await import("./containers");
   const { container, target } = await startMysql(password);
   try {
-    const connection = await createConnection(target);
+    const connection = await createConnection({
+      uri: target,
+      allowPublicKeyRetrieval: true,
+    });
     try {
       await seedMysql(connection, entries);
     } finally {
       await connection.end();
     }
+    // Clears MySQL 8's password cache, so the provider's first login needs the
+    // server's RSA key like it does after a real MySQL restart.
+    await container.executeQuery("FLUSH PRIVILEGES", [], true);
     return { provider: new MySQLLogProvider({ target }), container };
   } catch (error) {
     await container.stop();
