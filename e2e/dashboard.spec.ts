@@ -64,7 +64,6 @@ test("DNS queries run only on selected servers", async ({ page }) => {
 test("query log pagination changes rows and page size", async ({ page }) => {
   const { region: logs, entries, rows } = await queryLogs(page);
   const firstPage = await rows.allTextContents();
-  // biome-ignore lint/performance/useDomNodeTextContent: Playwright locator text, compared with useInnerText below.
   const firstRow = await rows.first().innerText();
   await expect(rows).toHaveCount(10);
   await expect(
