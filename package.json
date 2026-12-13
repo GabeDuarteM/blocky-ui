@@ -87,7 +87,7 @@
     "@testcontainers/postgresql": "12.2.2",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.6.12",
-    "@types/papaparse": "5.5.2",
+    "@types/papaparse": "5.5.3",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript-eslint/parser": "8.75.0",
