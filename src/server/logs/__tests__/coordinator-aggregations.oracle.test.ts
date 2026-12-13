@@ -516,20 +516,29 @@ oracleProperty({
   resolve,
   reached: (plan) => {
     const states = new Set<string>();
+    const selections = new Set<string>();
     for (const item of plan.views) {
       const expected = expectedView(plan, item);
       if ("errors" in expected) {
         states.add("refused selection");
         continue;
       }
+      selections.add([...item.selected].sort().join());
       const shown = visible(plan, item);
       if (
         shown.some(({ source, entry }) => owner(source, entry) === undefined)
       ) {
         states.add("unclaimed rows");
       }
+      const recent = new Set(
+        inRange(
+          shown.map(({ entry }) => entry),
+          item.range,
+          now,
+        ),
+      );
       const sourcesByName = Map.groupBy(
-        shown,
+        shown.filter(({ entry }) => recent.has(entry)),
         ({ entry }) => entry.questionName,
       );
       if (
@@ -553,10 +562,7 @@ oracleProperty({
         states.add("filtered count");
       }
     }
-    const scopes = new Set(
-      plan.views.map((item) => readSources(item.selected).join()),
-    );
-    if (scopes.size > 1) {
+    if (selections.size > 1) {
       states.add("selection changes");
     }
     return [...states];

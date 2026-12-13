@@ -413,13 +413,18 @@ oracleProperty({
         }),
       },
       {
+        name: "source refuses its snapshot",
+        enters: ["indexed seek", "unreadable source"],
+        build: (base) => failingSeek(base, 1, "query"),
+      },
+      {
         name: "source fails during a seek",
         enters: [
           "indexed seek",
           "unreadable source",
           "source fails during a seek",
         ],
-        build: (base) => failingSeek(base, 1, "query"),
+        build: (base) => failingSeek(base, 1, { afterAnswers: 1 }),
       },
       {
         name: "source fails after answering",
@@ -444,12 +449,13 @@ oracleProperty({
     const all = merged(plan, alwaysFailing(plan));
     const [page] = plan.pages;
     const offset = page?.offset ?? 0;
-    const filled = plan.sources.filter(
-      ({ id, matching }) => matching.length > 0 && !alwaysFailing(plan).has(id),
+    const readers = plan.sources.filter(
+      ({ id }) => !alwaysFailing(plan).has(id),
     );
+    const filled = readers.filter(({ matching }) => matching.length > 0);
     if (offset > MAX_PREFIX_ROWS && offset < all.length && filled.length > 1) {
       states.push(
-        filled.every(({ kind }) => kind === "sqlite")
+        readers.every(({ kind }) => kind === "sqlite")
           ? "indexed seek"
           : "counted seek",
       );
@@ -482,19 +488,18 @@ oracleProperty({
     if (unreadable) {
       states.push("unreadable source");
     }
-    const failsReading = plan.sources.some(
-      ({ failure }) => failure !== "none" && failure !== "connect",
-    );
-    if (failsReading && states.includes("indexed seek")) {
+    const late = failsLate(plan);
+    const refused = refusedByPage(trace);
+    if (
+      states.includes("indexed seek") &&
+      [...(refused[0] ?? [])].some((id) => late.has(id))
+    ) {
       states.push("source fails during a seek");
     }
     if (offset >= all.length) {
       states.push("past end");
     }
-    const late = failsLate(plan);
-    if (
-      refusedByPage(trace).some((ids) => [...ids].some((id) => late.has(id)))
-    ) {
+    if (refused.some((ids) => [...ids].some((id) => late.has(id)))) {
       states.push("source fails after answering");
     }
     return states;

@@ -80,7 +80,9 @@ const allIndexed = (plan: Plan) =>
 const fresh = (plan: Plan) =>
   plan.sources.every(({ rowsLostAfterCount }) => rowsLostAfterCount === 0);
 const readBound = (plan: Plan, offset: number) =>
-  plan.sources.length * (seekRoundLimit(offset, plan.sources.length) + 1);
+  offset <= MAX_PREFIX_ROWS
+    ? plan.sources.length
+    : plan.sources.length * (seekRoundLimit(offset, plan.sources.length) + 1);
 
 const deep = (base: History, overrides: Partial<History["sources"][number]>) =>
   ({
@@ -108,8 +110,9 @@ function costFailure(plan: Plan, observedCost: unknown, offsets: number[]) {
   }
   const { loaded, counts } = cost.data;
   const reads = cost.data.reads.reduce((sum, n) => sum + n, 0);
+  const seeks = offsets.some((offset) => offset > MAX_PREFIX_ROWS);
   const probes = (source: number) =>
-    Math.max(0, (cost.data.reads[source] ?? 0) - offsets.length);
+    seeks ? Math.max(0, (cost.data.reads[source] ?? 0) - offsets.length) : 0;
   const budget = (source: number) => {
     const size = plan.sources[source]?.items.length ?? 0;
     if (plan.sources.length === 1) {
@@ -122,12 +125,13 @@ function costFailure(plan: Plan, observedCost: unknown, offsets: number[]) {
   };
   const allowed = {
     loaded: loaded.map((rows, source) => Math.min(rows, budget(source))),
-    reads: allIndexed(plan)
-      ? Math.min(
-          reads,
-          offsets.reduce((sum, offset) => sum + readBound(plan, offset), 0),
-        )
-      : reads,
+    reads:
+      allIndexed(plan) || !seeks
+        ? Math.min(
+            reads,
+            offsets.reduce((sum, offset) => sum + readBound(plan, offset), 0),
+          )
+        : reads,
     counts:
       plan.sources.length === 1 ||
       offsets.every((offset) => offset <= MAX_PREFIX_ROWS)
@@ -142,7 +146,7 @@ oracleProperty({
   owns: ["src/server/logs/merge-page.ts#mergePage"],
   law: {
     statement:
-      "A page merged from sorted sources equals the slice of all their rows sorted together, even while another page merges at the same time. It costs little: one source reads only the page and never counts the source in full, several sources load at most MAX_PREFIX_ROWS + limit rows each besides one-row seek probes, sources that count rows before a pivot locate the page in at most sources × (rounds + 1) reads, where a round either removes at least a 1/sources share of the rows still to skip until at most MAX_PREFIX_ROWS remain, ends a short source (once per source), or finds a source shorter than it seemed (at most twice), and a page within the first MAX_PREFIX_ROWS rows counts no source in full. Two pages merging at once over the same sources cost no more than both of their bounds added together.",
+      "A page merged from sorted sources equals the slice of all their rows sorted together, even while another page merges at the same time. It costs little: one source reads only the page and never counts the source in full, several sources load at most MAX_PREFIX_ROWS + limit rows each besides one-row seek probes, sources that count rows before a pivot locate the page in at most sources × (rounds + 1) reads, where a round either removes at least a 1/sources share of the rows still to skip until at most MAX_PREFIX_ROWS remain, ends a short source (once per source), or finds a source shorter than it seemed (at most twice), and a page within the first MAX_PREFIX_ROWS rows reads each source once and counts no source in full. Two pages merging at once over the same sources cost no more than both of their bounds added together.",
     authority:
       "The merged query log for several servers, which pages deep into large databases without loading or counting the rows before the page.",
     limits:
