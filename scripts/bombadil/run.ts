@@ -10,10 +10,11 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setImmediate } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { queries } from "./fixture.js";
-import { filterCases } from "./matrix";
+import { filterCases, searches, supportsScale } from "./matrix";
 import { readSamples, timings } from "./report";
 import { analyzeTrace } from "./trace";
 
@@ -350,6 +351,14 @@ async function run(pass: Pass) {
 }
 
 const database = scaleDatabase();
+if (database && selected.includes("scale")) {
+  using db = new DatabaseSync(database, { readOnly: true });
+  if (!supportsScale(db)) {
+    throw new Error(
+      `Scale needs 100 queries in the fixture's latest 24 hours, including ${searches.domain}. Use --rows 3000 or more.`,
+    );
+  }
+}
 mkdirSync(output, { recursive: true });
 const traces = mkdtempSync(`${output}/run-`);
 console.log(`Bombadil traces: ${traces}`);

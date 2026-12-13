@@ -7,6 +7,7 @@ import {
 } from "@antithesishq/bombadil/browser";
 import { defaultActions } from "@antithesishq/bombadil/browser/defaults";
 import { feedback } from "./feedback.ts";
+import { validPage } from "./pagination.ts";
 
 export {
   noHttpErrorCodes,
@@ -133,12 +134,7 @@ export const scaleDashboardAvailable = always(
 );
 
 export const validPages = always(() =>
-  dashboard.current.pages.every((label) => {
-    const [page, total] = label.replaceAll(",", "").split(" / ").map(Number);
-    return (
-      page !== undefined && total !== undefined && page >= 1 && page <= total
-    );
-  }),
+  dashboard.current.pages.every(validPage),
 );
 
 const lookup = registerCustomAction(

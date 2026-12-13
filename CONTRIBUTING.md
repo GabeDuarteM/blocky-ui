@@ -110,6 +110,8 @@ Run `bun run test:bombadil` with Node 24.15 or newer, Chrome, curl and Docker or
 
 The first run generates 500,000 synthetic DNS queries covering 30 days and builds the production image. Allow about 120 MB for the default SQLite file plus space for the image and traces. The command keeps a separate file for each row count under `$XDG_CACHE_HOME/blocky-ui/bombadil/` (defaults to `~/.cache/blocky-ui/bombadil/`). Repeated runs reuse the same data.
 
+The `scale` setup needs at least 100 queries in the latest 24 hours of the fixture, including `example.test` among the newest 100. Use `--rows 3000` or more. The command checks generated and supplied databases before building the image.
+
 Each setup runs scripted Playwright checks, then [Bombadil](https://github.com/antithesishq/bombadil) explores it. Use `--only` to run one setup.
 
 | Setup               | Data and checks                                                                                                                                                                                                                                                                                                                    |

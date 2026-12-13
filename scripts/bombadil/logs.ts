@@ -74,9 +74,6 @@ export async function checkDashboard(page: Page, origin: string, file: string) {
   const status = page.getByRole("region", { name: "Blocking Status" });
 
   const { domain, client, contains } = searches;
-  if (rows.length < 100) {
-    throw new Error("The dashboard matrix needs at least 100 synthetic rows");
-  }
 
   function show(expected: Row[]) {
     return page.waitForFunction((wanted) => {
