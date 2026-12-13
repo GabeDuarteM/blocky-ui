@@ -6,6 +6,7 @@ import {
   createTRPCClient,
   httpBatchStreamLink,
   loggerLink,
+  routerType,
 } from "@trpc/client";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
@@ -54,7 +55,8 @@ export function TRPCReactProvider({
 
   const trpcClient = useMemo(
     () =>
-      createTRPCClient<AppRouter>({
+      createTRPCClient({
+        router: routerType<AppRouter>(),
         links: [
           loggerLink({
             enabled: (op) =>
