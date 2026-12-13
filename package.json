@@ -27,6 +27,7 @@
     "knip": "SKIP_ENV_VALIDATION=true knip",
     "checkdupe": "jscpd",
     "test": "vitest run",
+    "test:bombadil": "bun scripts/bombadil/run.ts",
     "test:e2e": "bash scripts/e2e.sh",
     "test:e2e:update": "bun run test:e2e --update-snapshots",
     "test:oracles": "vitest run .oracle.test.",
@@ -71,6 +72,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "0.8.1",
     "@biomejs/biome": "2.6.11",
     "@changesets/changelog-github": "2.0.1",
     "@changesets/cli": "3.2.0",

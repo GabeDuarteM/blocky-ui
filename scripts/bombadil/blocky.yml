@@ -1,0 +1,31 @@
+ports:
+  dns: 1053
+  http: 4000
+
+upstreams:
+  groups:
+    default:
+      - resolver:1054
+  init:
+    strategy: fast
+
+customDNS:
+  mapping:
+    example.test: 192.0.2.1
+
+blocking:
+  denylists:
+    ads:
+      - |
+        blocked.test
+  clientGroupsBlock:
+    default:
+      - ads
+
+statistics:
+  enable: true
+
+queryLog:
+  type: sqlite
+  target: /logs/query.db
+  flushInterval: 100ms

@@ -17,6 +17,7 @@
     /* Bundled projects */
     "lib": ["dom", "dom.iterable", "ES2024"],
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",

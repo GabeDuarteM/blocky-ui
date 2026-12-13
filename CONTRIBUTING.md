@@ -104,6 +104,42 @@ bun run test:e2e:update
 
 Both commands use the same container as CI to avoid visual inconsistencies between different environments.
 
+### Local dashboard fuzzing
+
+Run `bun run test:bombadil` with Node 24.15 or newer, Chrome, curl and Docker or Podman. Set `CHROME` to an absolute Chromium executable path or `CONTAINER_RUNTIME=podman` to choose Podman. This is a local command. CI and releases do not run it.
+
+The first run generates 500,000 synthetic DNS queries covering 30 days and builds the production image. Allow about 120 MB for the default SQLite file plus space for the image and traces. The command keeps a separate file for each row count under `$XDG_CACHE_HOME/blocky-ui/bombadil/` (defaults to `~/.cache/blocky-ui/bombadil/`). Repeated runs reuse the same data.
+
+The `scale` setup needs at least 100 queries in the latest 24 hours of the fixture, including `example.test` among the newest 100. Use `--rows 3000` or more. The command checks generated and supplied databases before building the image.
+
+Each setup runs scripted Playwright checks, then [Bombadil](https://github.com/antithesishq/bombadil) explores it. Use `--only` to run one setup.
+
+| Setup               | Data and checks                                                                                                                                                                                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scale`             | Checks the displayed rows and page count for all 264 combinations of reason, record type and search mode (unfiltered, domain, client, substring). Also checks suggestions, empty results, special characters, page sizes, keyboard input, page limits, chart buckets, legend switches, ranking counts, percentages and pagination. |
+| `desktop`, `mobile` | Two real Blocky servers. Primary exposes the same stored rows. Secondary has no stored logs so switching servers must change the results. Checks server selectors, maintenance, blocking, DNS lookups and live totals.                                                                                                             |
+| `focused`           | Writable log with 31 seeded queries. Issues a real lookup, checks refresh and explores exact pages, suggestions and blocking state.                                                                                                                                                                                                |
+| `statistics`        | Live statistics without stored logs.                                                                                                                                                                                                                                                                                               |
+| `demo`              | All 40 combinations of server count and service availability.                                                                                                                                                                                                                                                                      |
+
+Each real server starts with 31 live queries. The stored history is mounted read-only and stays separate from live totals. DNS answers come from disposable local containers. The server clock is pinned to the latest stored timestamp for the three setups with stored history. This keeps chart windows stable and prevents time-based server caches from expiring. Use a fresh run for a cold server.
+
+The random exploration budget is 330 seconds per setup with stored history and 60 seconds per other setup, including startup. Change it with `--duration 120`. This does not shorten scripted checks. Setups with stored history skip random reloads because a long SQLite scan can exceed Bombadil’s navigation timeout. Use `--rows 50000000` for the performance branch. It reuses the 50M cache, needs about 12 GB if generated from scratch and can take hours on the current SQLite implementation. To supply an existing file instead, use `--database` with a self-contained synthetic file from the same generator. Traces and screenshots can contain DNS names.
+
+```sh
+bun run test:bombadil --only mobile
+bun run test:bombadil --duration 30
+bun run test:bombadil --rows 50000000
+```
+
+Playwright times navigation, pointer, keyboard and input events through the expected UI state and a paint opportunity. It checks chart tooltips separately against SQLite. Add `--repeat 5` for fresh browser sessions sharing a warm server. The writable setup runs once. Bombadil timings estimate the interval from the preceding snapshot to the first idle snapshot. They include driver overhead and can miss work that has no visible busy indicator. For interrupted actions, the report lists the action and minimum observed duration separately from completed timings. An unfinished action already over budget also counts toward enforcement.
+
+The command reports actions taking one second or more. Add `--enforce` to fail on any such action. Incorrect results, browser and app errors, missing filter cases and empty exploration runs fail either way. The explorer continues after property violations and reports a persistent error when it first appears. A failed setup does not skip later setups. The writable log needs its scripted lookup to succeed before exploration.
+
+Expect the current app to fail these checks. Cold 50M loads showed unreachable servers before recovering. The last scripted DNS submission on desktop and mobile sends `not a domain..`, which returned HTTP 500 from Blocky in local testing. Both findings count as errors. The demo deliberately turns off its API. The scripted check waits for the offline status, then verifies recovery.
+
+The printed run directory under `test-results/bombadil/` contains `timings.json` with samples, median, p95, p99, maximum, missing filter cases, random control labels seen and clicked, and errors. The focused setup uses custom actions, so the report lists their names and omits the missed-click count. A failed scripted check saves page text and attempts a screenshot. Inspect a random failure with `bun x bombadil browser inspect <path-to-trace.bin>`. A complete filter matrix does not imply every random sequence or input was tried.
+
 ## Adding a Changeset
 
 This project uses [Changesets](https://github.com/changesets/changesets) for versioning. When your PR introduces user-facing changes (bug fixes, new features, etc.), you can include a changeset with
