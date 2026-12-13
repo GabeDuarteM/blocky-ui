@@ -79,3 +79,15 @@ export function createStatisticsSnapshot(statistics: BlockyStatistics) {
     },
   };
 }
+
+export async function readServerStatistics(client: KyInstance) {
+  const statistics = await readBlockyStatistics(client);
+  return {
+    ...createStatisticsSnapshot(statistics),
+    summary: statistics.summary,
+    answered: Object.values(statistics.byResponseType).reduce(
+      (total, count) => total + count,
+      0,
+    ),
+  };
+}

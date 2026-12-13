@@ -8,30 +8,19 @@ import {
   readBlockingStatus,
 } from "~/server/blocky/commands";
 import { parseBlockyQueryResult } from "~/server/blocky/query";
-import {
-  createStatisticsSnapshot,
-  readBlockyStatistics,
-} from "~/server/blocky/statistics";
+import { readServerStatistics } from "~/server/blocky/statistics";
 
 const targetsSchema = z.object({ serverIds: z.array(z.string()).min(1) });
 
 export const serversRouter = createTRPCRouter({
   list: publicProcedure.query(({ ctx }) => ctx.servers.list()),
-  statistics: publicProcedure.input(targetsSchema).query(({ ctx, input }) =>
-    ctx.isDemoServiceAvailable("statistics")
-      ? ctx.servers.run(input.serverIds, async (client) => {
-          const statistics = await readBlockyStatistics(client);
-          return {
-            ...createStatisticsSnapshot(statistics),
-            summary: statistics.summary,
-            answered: Object.values(statistics.byResponseType).reduce(
-              (total, count) => total + count,
-              0,
-            ),
-          };
-        })
-      : [],
-  ),
+  statistics: publicProcedure
+    .input(targetsSchema)
+    .query(({ ctx, input }) =>
+      ctx.isDemoServiceAvailable("statistics")
+        ? ctx.servers.run(input.serverIds, readServerStatistics)
+        : [],
+    ),
   blockingStatus: blockyApiProcedure
     .input(targetsSchema)
     .query(({ ctx, input }) =>
