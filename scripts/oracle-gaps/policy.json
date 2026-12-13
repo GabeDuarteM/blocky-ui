@@ -1,17 +1,18 @@
 [
   {
-    "reason": "The checker compares statements and ignores the program's source type.",
-    "evidence": "Omitting sourceType changed the program to script mode but produced identical statement trees and tokens in all 42 conventional test files the checker reads, including those with Vitest imports.",
+    "reason": "A computed key that is not a string literal, in a member or a destructuring pattern, never names the test API or a modifier, so stopping the callee chain there, continuing it, or reading a non-string value as the name all leave the call unregistered.",
+    "evidence": "A call registers only when every name in its chain is in the modifier set, which holds only strings, and the same goes for the API name a destructured alias reads. The probes `it[skip](\"dynamic\", run)` and `const aliased = it[skip]; aliased(\"aliased computed\", run)` with `const skip = \"only\"` stay unreported under each of these mutants, and `it[\"skip\"](\"computed\", run)` is still reported.",
     "gaps": {
-      "scripts/test-policy.ts#legacyTestEdit:field-drop:a0d88cc7b0bbf6b2cf0c5ba0": "12705b87942a017279f81f33",
-      "scripts/test-policy.ts#legacyTestEdit:field-drop:7d0eda658eb82dea83426d47": "12705b87942a017279f81f33"
+      "scripts/test-policy.ts#memberName:if-true:dc3920b55d838e6fe4670314": "cbd92f300dc37d70aca9ccab",
+      "scripts/test-policy.ts#memberName:binary-swap:d9df6c69e7f217bbc8cc6b9d": "cbd92f300dc37d70aca9ccab",
+      "scripts/test-policy.ts#calleeChain:if-true:663b8a9a7cb614f9e7fc7881": "cbd92f300dc37d70aca9ccab"
     }
   },
   {
-    "reason": "A parsed expression statement has a first token.",
-    "evidence": "All 641 call statements in the 42 conventional test files the checker reads, including those inside describe and test callbacks, had a token at the statement's starting offset. Direct access returned the same name in the mutation run.",
+    "reason": "Only an identifier can name the test API, so skipping the early return for other roots still finds no test function or hook.",
+    "evidence": "Without the return, a root that is not an identifier has no definition and gets the path `[node.name]`. Callee roots that are not identifiers (this, calls, functions, computed members) have no string `name`, so neither the role nor the hook lookup matches. The oracle saw the same reports with 1.001x the work.",
     "gaps": {
-      "scripts/test-policy.ts#collect:optional-chain:d8041506393a5e3a200ab123": "12705b87942a017279f81f33"
+      "scripts/test-policy.ts#originOf:if-false:d37489368f894416f4fa60b6": "cbd92f300dc37d70aca9ccab"
     }
   }
 ]

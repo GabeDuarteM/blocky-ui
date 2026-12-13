@@ -89,6 +89,8 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript-eslint/parser": "8.75.0",
+    "@typescript-eslint/scope-manager": "8.75.0",
+    "@typescript-eslint/types": "8.75.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "babel-plugin-react-compiler": "1.0.0",
     "better-sqlite3": "13.2.0",
