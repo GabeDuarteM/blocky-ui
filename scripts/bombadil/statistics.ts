@@ -1,85 +1,27 @@
 import { DatabaseSync } from "node:sqlite";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { format } from "date-fns";
-import {
-  expectedChart,
-  RANGES,
-} from "../../src/server/logs/__tests__/chart-model.ts";
 import type { Measure } from "./browser.ts";
-import { controls, timeout } from "./browser.ts";
-
-type Range = keyof typeof RANGES;
-const timeLabels = {
-  "1h": "HH:mm",
-  "24h": "HH:mm",
-  "7d": "EEE HH:mm",
-  "30d": "MMM d",
-};
-const columns = { Domain: "question_name", Client: "client_name" };
-type Kind = keyof typeof columns;
-interface Filter {
-  kind: Kind;
-  value: string;
-}
-
-function timestamp(ms: number) {
-  return new Date(ms).toISOString().slice(0, -1).replace("T", " ");
-}
-
-function chartData(
-  db: DatabaseSync,
-  now: number,
-  range: Range,
-  filter?: Filter,
-) {
-  const { length, bucket } = RANGES[range];
-  const query = db.prepare(`
-    SELECT count(*) AS total,
-      count(*) FILTER (WHERE response_type = 'BLOCKED') AS blocked,
-      count(*) FILTER (WHERE response_type = 'CACHED') AS cached
-    FROM log_entries WHERE request_ts >= ? AND request_ts < ?
-    ${filter ? `AND instr(lower(${columns[filter.kind]}), lower(?)) > 0` : ""}`);
-  return expectedChart([], range, now).map(({ time }) => {
-    const start = Date.parse(time);
-    const counts = query.get(
-      timestamp(Math.max(now - length, start)),
-      timestamp(start + bucket),
-      ...(filter ? [filter.value] : []),
-    );
-    return {
-      time,
-      label: format(start, timeLabels[range]),
-      Total: Number(counts?.total),
-      Blocked: Number(counts?.blocked),
-      Cached: Number(counts?.cached),
-    };
-  });
-}
-
-function rankings(db: DatabaseSync, now: number, range: Range, kind: Kind) {
-  const rows = db
-    .prepare(`
-    SELECT coalesce(${columns[kind]}, 'unknown') AS name, count(*) AS total,
-      count(*) FILTER (WHERE response_type = 'BLOCKED') AS blocked
-    FROM log_entries WHERE request_ts >= ? GROUP BY name`)
-    .all(timestamp(now - RANGES[range].length));
-  function rank(field: "total" | "blocked") {
-    const entries = rows
-      .map((row) => ({
-        name: String(row.name),
-        count: Number(row[field]),
-        blocked: Number(row.blocked),
-      }))
-      .filter((entry) => entry.count > 0)
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    return {
-      entries,
-      total: entries.reduce((sum, entry) => sum + entry.count, 0),
-    };
-  }
-  return { All: rank("total"), Blocked: rank("blocked") };
-}
+import { controls, holdSearch, timeout } from "./browser.ts";
+import type { ScriptReport } from "./coverage.ts";
+import { highlightOption } from "./keyboard.ts";
+import type { Filter, Kind, Range, Tab } from "./statistics-cases.ts";
+import {
+  chartCase,
+  chartStates,
+  ranges,
+  rankingCase,
+  rankingStates,
+  series,
+  statisticsCases,
+} from "./statistics-cases.ts";
+import {
+  chartData,
+  compact,
+  formatNumber,
+  rankings,
+  share,
+} from "./statistics-data.ts";
 
 function card(page: Page, title: string) {
   return page
@@ -93,7 +35,7 @@ function button(root: Locator, name: string) {
 }
 
 type Chart = ReturnType<typeof chartData>;
-const series = ["Total", "Blocked", "Cached"] as const;
+
 type Series = (typeof series)[number];
 
 function readTooltip(text: string) {
@@ -134,9 +76,48 @@ async function checkBuckets(
       })
       .toEqual([{ label: point.label, values }]);
   }
-  for (const [index, point] of data.entries()) {
-    // biome-ignore lint/performance/noAwaitInLoops: The chart only displays one tooltip at a time.
-    await check(point, index);
+  await each(data.entries(), ([index, point]) => check(point, index));
+}
+
+type Coverage = ScriptReport["scenarios"][number];
+
+export const statisticsCoverage: Coverage[] = [];
+
+function coverage(exhaustive: boolean) {
+  const enabled = statisticsCases(exhaustive);
+  const cases = new Map<string, Coverage>();
+  for (const name of statisticsCases(true)) {
+    const item: Coverage = {
+      name,
+      status: "skipped",
+      reason: enabled.has(name) ? "not reached" : "requires --exhaustive",
+    };
+    cases.set(name, item);
+    statisticsCoverage.push(item);
+  }
+  return async (name: string, check: () => Promise<void>) => {
+    const item = cases.get(name);
+    if (!item) {
+      throw new Error(`Unknown statistics case ${name}`);
+    }
+    try {
+      await check();
+      item.status = "passed";
+      item.reason = undefined;
+    } catch (error) {
+      item.status = "failed";
+      item.reason = String(error);
+      throw error;
+    }
+  };
+}
+
+type Track = ReturnType<typeof coverage>;
+
+async function each<T>(items: Iterable<T>, run: (item: T) => Promise<void>) {
+  for (const item of items) {
+    // biome-ignore lint/performance/noAwaitInLoops: Each action changes the same dashboard.
+    await run(item);
   }
 }
 
@@ -145,6 +126,8 @@ async function checkChart(
   db: DatabaseSync,
   now: number,
   measure: Measure,
+  exhaustive: boolean,
+  track: Track,
 ) {
   const chart = card(page, "Queries over time");
   const ready = () =>
@@ -153,87 +136,124 @@ async function checkChart(
         document.querySelector(".recharts-area-curve[d]")?.getClientRects()
           .length,
     );
-  const daily = chartData(db, now, "24h");
-  async function change(action: string, control: Locator, data: Chart) {
-    await measure(action, () => control.click(), ready);
-    await checkBuckets(chart, action, data);
+  const input = page.getByPlaceholder("Search domains or clients...");
+  const touch: boolean = await page.evaluate(
+    () => navigator.maxTouchPoints > 0,
+  );
+  async function checkPendingSearch() {
+    const options = page.getByRole("option");
+    await expect(options.first()).toBeVisible();
+    await using pending = await holdSearch(page, "client-");
+    await input.fill("client-");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(input).toBeFocused();
+    await expect(options).toHaveCount(0);
+    await expect(
+      page.locator('[data-slot="command"] [data-slot="skeleton"]').first(),
+    ).toBeVisible();
+    pending.release();
+    await expect(options.first()).toContainText("client-");
   }
-  async function filterBy(filter: Filter) {
+  async function filterBy(range: Range, filter: Filter) {
     const { kind, value } = filter;
-    const filtered = chartData(db, now, "24h", filter);
     await button(chart, "Filter chart").click();
+    if (range === "24h" && kind === "Client") {
+      await checkPendingSearch();
+    }
     await controls(page).suggest(
-      `chart ${kind}`,
-      () => page.getByPlaceholder("Search domains or clients...").fill(value),
+      `chart ${range} ${kind}`,
+      () => input.fill(value),
       value,
     );
     const option = page
       .getByRole("option")
       .filter({ has: page.getByText(value, { exact: true }) });
-    await change(`chart 24h ${kind} ${value}`, option, filtered);
     const chip = chart.getByText(`${kind}: ${value}`, { exact: true });
-    await expect(chip).toBeVisible();
-    await change(`clear chart ${kind}`, button(chart, "Clear filter"), daily);
-    await expect(chip).toHaveCount(0);
+    const action = `chart ${range} ${kind} ${value}`;
+    const applied = () =>
+      Promise.all([
+        input.waitFor({ state: "detached" }),
+        chip.waitFor(),
+        ready(),
+      ]);
+    if (range !== "24h") {
+      await measure(action, () => option.click(), applied);
+    } else if (touch) {
+      await input.press("End");
+      await measure(action, () => option.tap(), applied);
+    } else {
+      await highlightOption(input, option);
+      await measure(action, () => input.press("Enter"), applied, "keydown");
+    }
   }
-  async function rangeChange(range: Range) {
-    const data = range === "24h" ? daily : chartData(db, now, range);
-    const control = button(chart, range);
-    await change(`chart ${range}`, control, data);
-    await expect(control).toHaveAttribute("aria-pressed", "true");
-    return data;
-  }
-  async function toggle(key: Series, visible: readonly Series[], data: Chart) {
-    const action = `chart toggle ${key}, showing ${visible.join(", ")}`;
-    await measure(
-      action,
-      () => button(chart, key).click(),
-      () =>
-        expect(chart.locator(".recharts-area-curve[d]"), action).toHaveCount(
-          visible.length,
-        ),
-    );
-    await checkBuckets(chart, action, data, visible);
-  }
-  await ready();
-  await expect(button(chart, "24h")).toHaveAttribute("aria-pressed", "true");
-  await checkBuckets(chart, "initial chart 24h", daily);
-  await filterBy({ kind: "Domain", value: "example.test" });
-  await filterBy({ kind: "Client", value: "client-1" });
-  const hour = await rangeChange("1h");
-  await toggle("Total", ["Blocked", "Cached"], hour);
-  await toggle("Cached", ["Blocked"], hour);
-  await toggle("Blocked", ["Blocked"], hour);
-  await toggle("Total", ["Total", "Blocked"], hour);
-  await toggle("Cached", series, hour);
-  await rangeChange("7d");
-  await rangeChange("30d");
-  await rangeChange("24h");
+
+  const daily = chartData(db, now, "24h");
+  await each(ranges, async (range) => {
+    const base = range === "24h" ? daily : chartData(db, now, range);
+    const selection = button(chart, range);
+    await each(chartStates(range, exhaustive), async ({ filter, toggles }) => {
+      const data = filter ? chartData(db, now, range, filter) : base;
+      const name = chartCase(range, filter, series);
+      await track(name, async () => {
+        if (filter) {
+          await filterBy(range, filter);
+        } else if (range === "24h") {
+          await ready();
+        } else {
+          await measure(`chart ${range}`, () => selection.click(), ready);
+        }
+        await expect(selection).toHaveAttribute("aria-pressed", "true");
+        await checkBuckets(chart, name, data);
+      });
+      await each(toggles, async ([key, visible]) => {
+        const target = chartCase(range, filter, visible);
+        const action = `${target} / toggle ${key}`;
+        await track(target, async () => {
+          await measure(
+            action,
+            () => button(chart, key).click(),
+            () =>
+              expect(
+                chart.locator(".recharts-area-curve[d]"),
+                action,
+              ).toHaveCount(visible.length),
+          );
+          await checkBuckets(chart, action, data, visible);
+        });
+      });
+      if (filter) {
+        await track(chartCase(range, undefined, series), async () => {
+          const action = `clear chart ${range} ${filter.kind}`;
+          const menu = filter.kind === "Client";
+          if (menu) {
+            await button(chart, "Filter chart").click();
+          }
+          const root = menu ? page.locator('[data-slot="command"]') : chart;
+          await measure(
+            action,
+            () => button(root, "Clear filter").click(),
+            ready,
+          );
+          if (menu) {
+            await page.keyboard.press("Escape");
+            await input.waitFor({ state: "detached" });
+          }
+          await expect(
+            chart.getByText(`${filter.kind}: ${filter.value}`, { exact: true }),
+          ).toHaveCount(0);
+          await checkBuckets(chart, action, base);
+        });
+      }
+    });
+  });
+  await track(chartCase("24h", undefined, series), async () => {
+    await measure("chart 24h", () => button(chart, "24h").click(), ready);
+    await checkBuckets(chart, "return to 24h", daily);
+  });
 }
 
 type Rankings = ReturnType<typeof rankings>;
-type Tab = keyof Rankings;
-
-function formatNumber(value: number) {
-  return value.toLocaleString("en-US");
-}
-
-function compact(count: number) {
-  if (count < 1000) {
-    return formatNumber(count);
-  }
-  const millions = count >= 1_000_000;
-  return (
-    (count / (millions ? 1_000_000 : 1000)).toLocaleString("en-US", {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    }) + (millions ? "M" : "K")
-  );
-}
-
-function share(count: number, total: number) {
-  return `${formatNumber(count)} (${((count / total) * 100).toFixed(1)}%)`;
-}
 
 function topList(
   page: Page,
@@ -241,6 +261,7 @@ function topList(
   range: Range,
   data: Rankings,
   measure: Measure,
+  track: Track,
 ) {
   const title = `Top ${kind}s`;
   const root = card(page, title);
@@ -319,44 +340,58 @@ function topList(
         useInnerText: true,
       });
     }
-    for (const [i, item] of items.entries()) {
-      if (i === 0 || item.count >= 1000) {
-        // biome-ignore lint/performance/noAwaitInLoops: Hovering a row dismisses the previous detail card.
-        await details(item);
-      }
-    }
+    await each(
+      items.filter((item, position) => position === 0 || item.count >= 1000),
+      details,
+    );
   }
 
-  async function select(tab: Tab) {
-    await measure(
-      `${title} ${range} ${tab}`,
-      () => button(root, tab).click(),
-      () => ready(tab),
-    );
-    await check(tab);
+  async function visit(tab: Tab, size: number, paginate: boolean) {
+    const name = rankingCase(range, kind, size, tab);
+    await track(name, async () => {
+      await check(tab, 0, size);
+      const pages = Math.ceil(data[tab].entries.length / size);
+      if (!paginate || pages <= 1) {
+        return;
+      }
+      async function move(direction: "Next" | "Previous", index: number) {
+        await measure(
+          `${name} / ${direction}`,
+          () => button(pagination, `${direction} page`).click(),
+          () => ready(tab, index, size),
+        );
+        await check(tab, index, size);
+      }
+      await move("Next", 1);
+      await move("Previous", 0);
+      if (pages > 2) {
+        await pagination.locator('[aria-current="page"]').click();
+        const input = pagination.getByRole("spinbutton");
+        await input.fill(String(pages));
+        await measure(
+          `${name} / last`,
+          () => input.press("Enter"),
+          () => ready(tab, pages - 1, size),
+          "keydown",
+        );
+        await check(tab, pages - 1, size);
+      }
+    });
   }
-  async function move(
-    direction: "Previous" | "Next",
-    tab: Tab = "All",
-    size = 5,
-  ) {
-    await measure(
-      `${title} ${tab} ${direction}`,
-      () => button(pagination, `${direction} page`).click(),
-      () => ready(tab, direction === "Next" ? 1 : 0, size),
-    );
-    await check(tab, direction === "Next" ? 1 : 0, size);
+
+  async function select(tab: Tab, size: number) {
+    const name = rankingCase(range, kind, size, tab);
+    await track(name, async () => {
+      await measure(
+        `${name} / select`,
+        () => button(root, tab).click(),
+        () => ready(tab, 0, size),
+      );
+      await check(tab, 0, size);
+    });
   }
-  async function lastPage() {
-    const last = Math.ceil(data.All.entries.length / 5);
-    await pagination.locator('[aria-current="page"]').click();
-    const input = pagination.getByRole("spinbutton");
-    await input.fill(String(last));
-    await input.press("Enter");
-    await ready("All", last - 1);
-    await check("All", last - 1);
-  }
-  return { ready, check, select, move, lastPage };
+
+  return { ready, visit, select };
 }
 
 async function checkRankings(
@@ -364,12 +399,22 @@ async function checkRankings(
   db: DatabaseSync,
   now: number,
   measure: Measure,
+  exhaustive: boolean,
+  track: Track,
 ) {
   const root = card(page, "Top Lists");
   const count = root.getByLabel("Top list rows per page");
+
   function lists(range: Range) {
     const list = (kind: Kind) =>
-      topList(page, kind, range, rankings(db, now, range, kind), measure);
+      topList(
+        page,
+        kind,
+        range,
+        rankings(db, now, range, kind),
+        measure,
+        track,
+      );
     const domains = list("Domain");
     const clients = list("Client");
     const ready = (size = 5) =>
@@ -377,78 +422,75 @@ async function checkRankings(
         domains.ready("All", 0, size),
         clients.ready("All", 0, size),
       ]);
-    async function check(size = 5) {
+    async function rows(size: number) {
+      await count.click();
+      await measure(
+        `Top Lists ${range} ${size} rows`,
+        () =>
+          page.getByRole("option", { name: String(size), exact: true }).click(),
+        () => ready(size),
+      );
+    }
+    const changeRange = () =>
+      measure(`Top Lists ${range}`, () => button(root, range).click(), ready);
+    async function visit(
+      size: number,
+      includeBlocked: boolean,
+      paginate: boolean,
+    ) {
       await expect(button(root, range)).toHaveAttribute("aria-pressed", "true");
       await expect(count).toHaveText(`${size} rows`);
-      await domains.check("All", 0, size);
-      await clients.check("All", 0, size);
-    }
-    async function tabs() {
-      await domains.select("Blocked");
-      await clients.select("Blocked");
-      if (range === "24h") {
-        await clients.move("Next", "Blocked");
-        await clients.move("Previous", "Blocked");
+      await domains.visit("All", size, paginate);
+      await clients.visit(
+        "All",
+        size,
+        paginate || (range === "24h" && size === 25),
+      );
+      if (includeBlocked) {
+        await domains.select("Blocked", size);
+        await clients.select("Blocked", size);
+        await domains.visit("Blocked", size, paginate);
+        await domains.select("All", size);
+        await clients.visit("Blocked", size, paginate);
+        await clients.select("All", size);
       }
-      await domains.select("All");
-      await clients.check("Blocked");
-      await clients.select("All");
     }
-    return { domains, clients, check, ready, tabs };
+    return { ready, rows, visit, changeRange };
   }
+
   const daily = lists("24h");
-  async function rows(size: number) {
-    await count.click();
-    await measure(
-      `Top Lists ${size} rows`,
-      () =>
-        page.getByRole("option", { name: String(size), exact: true }).click(),
-      () => daily.ready(size),
-    );
-    await daily.check(size);
-  }
-  async function changeRange(range: Range) {
-    const next = range === "24h" ? daily : lists(range);
-    await measure(
-      `Top Lists ${range}`,
-      () => button(root, range).click(),
-      next.ready,
-    );
-    await next.check();
-    if (range !== "24h") {
-      await next.tabs();
-    }
-  }
   await daily.ready();
-  await daily.check();
-  await daily.domains.move("Next");
-  await daily.clients.move("Next");
-  await daily.domains.check("All", 1);
-  await daily.domains.move("Previous");
-  await daily.clients.move("Previous");
-  await daily.domains.lastPage();
-  await daily.clients.lastPage();
-  await daily.tabs();
-  await daily.domains.move("Next");
-  await daily.clients.move("Next");
-  await rows(10);
-  await rows(25);
-  await daily.clients.move("Next", "All", 25);
-  await rows(50);
-  await rows(5);
-  await daily.domains.move("Next");
-  await daily.clients.move("Next");
-  await changeRange("1h");
-  await changeRange("7d");
-  await changeRange("30d");
-  await changeRange("24h");
+  await each(ranges, async (range) => {
+    const current = range === "24h" ? daily : lists(range);
+    if (range !== "24h") {
+      await current.changeRange();
+    }
+    const states = rankingStates(range, exhaustive);
+    await each(states, async ({ size, includeBlocked }) => {
+      if (size !== 5) {
+        await current.rows(size);
+      }
+      await current.visit(
+        size,
+        includeBlocked,
+        exhaustive || (range === "24h" && size === 5),
+      );
+    });
+    if (states.length > 1) {
+      await current.rows(5);
+    }
+  });
+  await daily.changeRange();
+  await daily.visit(5, false, false);
 }
 
 export async function checkStatistics(
   page: Page,
   file: string,
   measure: Measure,
+  exhaustive = false,
 ): Promise<void> {
+  const track = coverage(exhaustive);
   using db = new DatabaseSync(file, { readOnly: true });
   const seconds = db
     .prepare(
@@ -459,6 +501,6 @@ export async function checkStatistics(
     throw new Error(`No timestamped queries in ${file}`);
   }
   const now = Math.round(seconds * 1000);
-  await checkChart(page, db, now, measure);
-  await checkRankings(page, db, now, measure);
+  await checkChart(page, db, now, measure, exhaustive, track);
+  await checkRankings(page, db, now, measure, exhaustive, track);
 }

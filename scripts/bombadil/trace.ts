@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { z } from "zod";
+import type { Observation } from "./coverage";
+import { observation } from "./coverage";
 
 const actionSchema = z
   .union([z.string(), z.record(z.string(), z.unknown())])
@@ -10,6 +12,7 @@ const feedbackSchema = z.object({
   busy: z.boolean(),
   errors: z.array(z.string()),
   controls: z.array(z.string()),
+  observations: z.array(observation).default([]),
 });
 
 const rowSchema = z.union([
@@ -25,7 +28,16 @@ const rowSchema = z.union([
           if (!item) {
             throw new Error("Missing dashboard feedback");
           }
-          return feedbackSchema.parse(item.value);
+          const model = snapshots.find((entry) => entry.name === "history");
+          const mismatch = model
+            ? z.object({ mismatch: z.string() }).parse(model.value).mismatch
+            : "";
+          const feedback = feedbackSchema.parse(item.value);
+          return {
+            ...feedback,
+            busy: feedback.busy || Boolean(mismatch),
+            mismatch,
+          };
         }),
       violations: z.array(
         z
@@ -84,10 +96,14 @@ export async function reduceTrace(
 ) {
   const samples: { action: string; ms: number }[] = [];
   const errors: string[] = [];
+  const observations: Observation[] = [];
+  const duringBusy: string[] = [];
+  let busy: boolean | undefined;
   const seen = new Set<string>();
   const clicked = new Set<string>();
   const unfinished: typeof samples = [];
   let previous = 0;
+  let mismatch = "";
   let previousErrors = new Set<string>();
   let nextIndex = 0;
   let pending: { action: string; start: number } | undefined;
@@ -107,6 +123,7 @@ export async function reduceTrace(
       results.push({
         action: pending.action,
         ms: (previous - pending.start) / 1000,
+        ...(mismatch ? { mismatch } : {}),
       });
       pending = undefined;
     }
@@ -125,6 +142,7 @@ export async function reduceTrace(
 
     const { index, metadata } = row;
     const { action, snapshots: feedback, timestamp, violations } = metadata;
+    observations.push(...feedback.observations);
     for (const control of feedback.controls) {
       seen.add(control);
     }
@@ -133,15 +151,21 @@ export async function reduceTrace(
       clicked.add(control);
     }
     if (action !== "Wait" && action !== null) {
+      if (busy) {
+        duringBusy.push(label);
+      }
       finish(unfinished);
       pending = { action: label, start: previous };
     }
     reportErrors(index, pending?.action ?? label, [
       ...feedback.errors,
-      ...violations,
+      ...violations.map((message) =>
+        feedback.mismatch ? `${message}: ${feedback.mismatch}` : message,
+      ),
     ]);
     previous = timestamp;
-    if (!feedback.busy) {
+    ({ busy, mismatch } = feedback);
+    if (!busy) {
       finish(samples);
     }
     nextIndex = index + 1;
@@ -151,6 +175,8 @@ export async function reduceTrace(
     samples,
     errors,
     unfinished,
+    duringBusy,
+    observations,
     seen: [...seen],
     clicked: [...clicked],
   };

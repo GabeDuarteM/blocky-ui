@@ -3,9 +3,11 @@
   "entry": [
     "scripts/bombadil/spec.ts",
     "scripts/bombadil/explore.ts",
+    "scripts/bombadil/walk.ts",
     "scripts/bombadil/measure.ts",
     "scripts/bombadil/dataset.ts",
     "scripts/bombadil/clock.ts",
+    "scripts/bombadil/proxy.ts",
     "drizzle.config.*.ts",
     "src/server/logs/__tests__/containers.ts",
   ],

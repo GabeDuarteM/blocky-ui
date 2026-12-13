@@ -4,6 +4,12 @@ import {
   BLOCKY_RESPONSE_TYPES,
 } from "../../src/lib/constants.ts";
 
+export const selectors = [
+  "Showing",
+  "Blocking targets",
+  "Operation targets",
+  "Query targets",
+] as const;
 export const sizes = ["10", "20", "50", "100"];
 export const reasons = ["All Reasons", ...BLOCKY_RESPONSE_TYPES];
 export const types = ["All Types", ...BLOCKY_DNS_RECORD_TYPES];
@@ -24,7 +30,7 @@ export const searches = {
   contains: domain.toUpperCase(),
 };
 export type Search = keyof typeof searches;
-const modes = ["all", "domain", "client", "contains"] as const;
+export const modes = ["all", "domain", "client", "contains"] as const;
 export const filterCases = modes.flatMap((mode) =>
   combinations.map(({ reason, type }) => filterCase(mode, reason, type)),
 );

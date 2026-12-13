@@ -1,0 +1,22 @@
+servers:
+  primary:
+    name: Primary
+    url: http://primary:4000
+    logs:
+      source: history
+  secondary:
+    name: Secondary
+    url: http://secondary:4000
+    logs:
+      source: live
+  third:
+    name: Third
+    url: http://third:4000
+
+logSources:
+  history:
+    type: sqlite
+    target: /history.db
+  live:
+    type: sqlite
+    target: /logs/query.db

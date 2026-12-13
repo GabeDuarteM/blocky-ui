@@ -7,6 +7,7 @@ import {
 } from "@antithesishq/bombadil/browser";
 import { defaultActions } from "@antithesishq/bombadil/browser/defaults";
 import { feedback } from "./feedback.ts";
+import { matchingReasons } from "./log-reason.ts";
 import { validPage } from "./pagination.ts";
 
 export {
@@ -63,10 +64,7 @@ function logEntriesMatch(): boolean {
     domains.length === mobile.length &&
     domains.every((domain, index) => domain === mobile[index]) &&
     domains.length <= Number.parseInt(size, 10) &&
-    (reason === "All Reasons" ||
-      reasons.every(
-        (value) => value.replaceAll(" ", "").toUpperCase() === reason,
-      )) &&
+    matchingReasons(reason, reasons) &&
     (type === "All Types" || types.every((value) => value === type))
   );
 }
@@ -86,9 +84,13 @@ const dashboard = extract(({ document, window }) => {
       text.includes("Operations") &&
       document.querySelector('[aria-label="Domain to query"]') !== null,
     mode,
+    aggressive: new URL(window.location.href).searchParams.has("aggressive"),
     demo: !!demo,
     logTable: !!logTable,
-    online: picker?.textContent?.includes("2/2 online") ?? false,
+    online:
+      picker?.textContent?.includes(
+        mode === "sources" ? "3/3 online" : "2/2 online",
+      ) ?? false,
     healthy:
       text.includes("Total Queries") &&
       text.includes("Top Domains") &&
@@ -123,7 +125,11 @@ function expectedSetup() {
   if (view.mode === "scale") {
     return logs.current !== null;
   }
-  return view.mode === "multi" && view.online && logs.current !== null;
+  return (
+    (view.mode === "multi" || view.mode === "sources") &&
+    view.online &&
+    logs.current !== null
+  );
 }
 
 export const dashboardAvailable = always(
@@ -155,14 +161,32 @@ const lookup = registerCustomAction(
 
 function large() {
   return (
-    dashboard.current.mode === "scale" || dashboard.current.mode === "multi"
+    dashboard.current.mode === "scale" ||
+    dashboard.current.mode === "multi" ||
+    dashboard.current.mode === "sources"
   );
 }
 function ready(): boolean {
+  if (dashboard.current.aggressive && dashboard.current.actions) {
+    return true;
+  }
   return !feedback.current.busy && expectedSetup() && logEntriesMatch();
 }
 
+const untried = defaultActions.filter((action) => {
+  if (!ready() || typeof action !== "object" || !("Click" in action)) {
+    return false;
+  }
+  const { x, y } = action.Click.point;
+  const { targets } = feedback.current;
+  const retry = targets.some((target) => target.retry);
+  return targets.some(
+    (target) => (!retry || target.retry) && target.x === x && target.y === y,
+  );
+});
+
 export const explore = weighted([
+  [80, untried],
   [
     20,
     defaultActions.filter(

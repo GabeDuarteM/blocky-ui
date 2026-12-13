@@ -46,6 +46,7 @@ const step = fc.record({
     "PressKey 13",
     'lookup("test")',
   ),
+  stale: fc.boolean(),
   busy: fc.boolean(),
   us: fc.integer({ min: 1, max: 90_000_000 }),
   failure: fc.boolean(),
@@ -53,11 +54,18 @@ const step = fc.record({
 
 const click = {
   action: "Click Next",
+  stale: false,
   busy: true,
   us: 2500,
   failure: false,
 } as const;
-const wait = { action: "Wait", busy: false, us: 3750, failure: true } as const;
+const wait = {
+  stale: false,
+  action: "Wait",
+  busy: false,
+  us: 3750,
+  failure: true,
+} as const;
 
 oracleProperty({
   id: "bombadil-action-feedback",
@@ -68,7 +76,7 @@ oracleProperty({
   ],
   law: {
     statement:
-      "Each action owns the time through its first idle snapshot before the next action. Unsettled actions retain the minimum elapsed time observed before interruption or trace end, separate from completed samples. Report distinct controls, and report each error when it first appears or recurs after clearing, with its triggering action and state. Repeated property failures share their name even when snapshots differ. Reject actions with no name and identify missing dashboard feedback.",
+      "Each action owns the time through its first idle snapshot with matching results before the next action. A history mismatch keeps an action pending, survives an interruption and explains property failures. Unsettled actions retain the minimum elapsed time observed before interruption or trace end, separate from completed samples. Report distinct controls, and report each error when it first appears or recurs after clearing, with its triggering action and state. Repeated property failures share their name even when snapshots differ. Preserve control events and identify actions that started while the prior snapshot was busy. Reject actions with no name and identify missing dashboard feedback.",
     authority:
       "Bombadil trace --json state indices, action metadata and the dashboard feedback extractor.",
     limits:
@@ -80,6 +88,14 @@ oracleProperty({
     runs: 50,
     bases: 3,
     fixed: [
+      {
+        name: "idle dashboard keeps stale rows through a reported violation",
+        history: [
+          { ...click, busy: false, stale: true },
+          { ...wait, stale: true },
+          wait,
+        ],
+      },
       {
         name: "missing dashboard feedback",
         history: [click, { ...wait, action: "incomplete" }],
@@ -98,6 +114,10 @@ oracleProperty({
           { ...click, action: "Click option AAAA" },
           { ...wait, busy: true, us: 87_290_000, failure: false },
         ],
+      },
+      {
+        name: "stale final result remains inspectable",
+        history: [click, { ...wait, stale: true, failure: false }],
       },
       {
         name: "busy clicks interrupted and abandoned",
@@ -157,17 +177,23 @@ oracleProperty({
         if (s.action === "Click option AAAA") {
           clicked.add("AAAA");
         }
-        if (s.failure && !prefix[i - 1]?.failure) {
+        if (s.failure) {
           const prior = prefix.slice(0, i);
           const owner = prior.findLastIndex((item) => item.action !== "Wait");
           const active =
-            owner >= 0 && prior.slice(owner).every((item) => item.busy);
+            owner >= 0 &&
+            prior.slice(owner).every((item) => item.busy || item.stale);
           const label =
             s.action === "Wait" && active ? prior[owner]?.action : s.action;
-          errors.push(
-            `State ${i + 1} (${label}): offline`,
-            `State ${i + 1} (${label}): Property ready failed`,
-          );
+          const previous = prefix[i - 1];
+          if (!previous?.failure) {
+            errors.push(`State ${i + 1} (${label}): offline`);
+          }
+          if (!previous?.failure || previous.stale !== s.stale) {
+            errors.push(
+              `State ${i + 1} (${label}): Property ready failed${s.stale ? ": wrong page" : ""}`,
+            );
+          }
         }
         if (s.action === "Wait") {
           continue;
@@ -176,18 +202,42 @@ oracleProperty({
           (item, j) => j > i && item.action !== "Wait",
         );
         const window = prefix.slice(i, next < 0 ? undefined : next);
-        const idle = window.findIndex((item) => !item.busy);
+        const idle = window.findIndex((item) => !(item.busy || item.stale));
         const total = window
           .slice(0, idle < 0 ? undefined : idle + 1)
           .reduce((sum, item) => sum + item.us, 0);
         const results = idle < 0 ? unfinished : samples;
-        results.push({ action: s.action, ms: total / 1000 });
+        results.push({
+          action: s.action,
+          ms: total / 1000,
+          ...(idle < 0 && window.at(-1)?.stale
+            ? { mismatch: "wrong page" }
+            : {}),
+        });
       }
       if (prefix.at(-1)?.failure) {
         errors.push(`State ${end + 2} (Click option AAAA): detached`);
       }
       const seen = clicked.has("Next") ? ["Next", "AAAA"] : ["Next"];
-      return { samples, errors, unfinished, seen, clicked: [...clicked] };
+      const duringBusy = prefix
+        .filter(
+          (s, i) =>
+            s.action !== "Wait" &&
+            (prefix[i - 1]?.busy || prefix[i - 1]?.stale),
+        )
+        .map((s) => s.action);
+      const observations = prefix
+        .filter((s) => s.action === "Click Next")
+        .map(() => ({ id: "Logs / Next", state: "enabled", event: "click" }));
+      return {
+        samples,
+        errors,
+        unfinished,
+        seen,
+        clicked: [...clicked],
+        duringBusy,
+        observations,
+      };
     }),
   driver: async (steps, observe) => {
     let timestamp = 1_000_000;
@@ -213,6 +263,10 @@ oracleProperty({
         busy: s.busy,
         errors: s.failure ? ["offline", "offline"] : [],
         controls: s.action === "Click Next" ? ["Next", "AAAA"] : [],
+        observations:
+          s.action === "Click Next"
+            ? [{ id: "Logs / Next", state: "enabled", event: "click" }]
+            : [],
       };
       lines.push(
         JSON.stringify({
@@ -222,6 +276,10 @@ oracleProperty({
             action: actions[s.action],
             snapshots: [
               { name: "other", value: null },
+              {
+                name: "history",
+                value: { mismatch: s.stale ? "wrong page" : "" },
+              },
               {
                 name: s.action === "incomplete" ? "unrelated" : "feedback",
                 value: feedback,
