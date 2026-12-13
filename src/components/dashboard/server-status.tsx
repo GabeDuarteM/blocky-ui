@@ -1,9 +1,8 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { Database, Pause, Power } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { ActionLayout } from "~/components/dashboard/action-layout";
 import { useDashboardServers } from "~/components/dashboard/server-context";
 import { StatusBadge } from "~/components/dashboard/status-badge";
@@ -18,7 +17,6 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { useCountdown } from "~/hooks/use-countdown";
 import { useServerCommand } from "~/hooks/use-server-command";
-import { useTRPC } from "~/trpc/react";
 
 const DURATION_PRESETS = [
   { label: "5 minutes", value: "5m", icon: Pause },
@@ -40,10 +38,8 @@ function blockingStatus(mixed: boolean, unavailable: number, enabled: number) {
   return { tone: "danger", label: "Disabled" } as const;
 }
 export function ServerStatus({ controls }: { controls?: ReactNode }) {
-  const trpc = useTRPC();
   const dashboard = useDashboardServers();
   const command = useServerCommand("blocking");
-  const queryClient = useQueryClient();
   const targets = dashboard.selection.selected("blocking");
   const known =
     dashboard.statuses?.flatMap((result) =>
@@ -57,11 +53,6 @@ export function ServerStatus({ controls }: { controls?: ReactNode }) {
     targets.length === 1 ? known[0]?.autoEnableInSec : undefined,
     dashboard.statusUpdatedAt,
   );
-  useEffect(() => {
-    if (countdown === 0) {
-      queryClient.invalidateQueries(trpc.servers.blockingStatus.pathFilter());
-    }
-  }, [trpc, countdown, queryClient]);
 
   const displayStatus = blockingStatus(mixed, unavailable, enabled);
   const showDisable = enabled > 0 || unavailable > 0;

@@ -10,6 +10,7 @@ import {
 } from "~/components/dashboard/server-selector";
 import { demoServers } from "~/demo/config";
 import { useDemoConfiguration } from "~/demo/context";
+import { createBlockingInterval } from "~/hooks/use-countdown";
 import { useServerSelection } from "~/hooks/use-server-selection";
 import type { RouterOutputs } from "~/trpc/react";
 import { useTRPC } from "~/trpc/react";
@@ -57,10 +58,11 @@ export function ConnectedDashboard({
       view: toggle("view"),
     };
   }, [selection]);
+  const [blockingInterval] = useState(createBlockingInterval);
   const status = useQuery(
     trpc.servers.blockingStatus.queryOptions(
       { serverIds: ids },
-      { refetchInterval: 30_000 },
+      { refetchInterval: blockingInterval },
     ),
   );
   const statistics = useQuery(
