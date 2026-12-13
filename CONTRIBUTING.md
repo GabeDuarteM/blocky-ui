@@ -75,7 +75,7 @@ Start with a behavioral law and a simple, independent model. For example, the ra
 
 Keep the exact regression as a named `histories.fixed` case alongside generated variations. Use constructed histories to reach important states reliably and calibrations to check that the oracle rejects incorrect observations. Replay the case against the old implementation or an equivalent mutation and include the result in your PR. Preserve real-provider and Playwright tests, sharing the model where practical.
 
-- `bun run lint:oracles` runs TanStack's ESLint rules and checks conventional tests against the merge base with `origin/main`, including untracked files. Set `TEST_POLICY_BASE` to use another base. CI supplies the PR base or the previous push revision. Playwright specs in `e2e/` run separately. Biome still handles general linting and formatting.
+- `bun run lint:oracles` runs TanStack's ESLint rules and checks conventional tests against the merge base with `origin/main`, including untracked files. It reports conventional tests that a branch adds or changes, including through the suites and hooks around them. Removing tests or moving them unchanged is fine. Set `TEST_POLICY_BASE` to use another base. CI supplies the PR base or the previous push revision. Playwright specs in `e2e/` run separately. Biome still handles general linting and formatting.
 - `bun run test:oracles` runs the regular oracles, including all six query log providers. They also run with `bun run test` in CI. Use the seed and replay command printed on failure.
 - `bun run test:oracle-gaps` checks the log providers and coordinator against temporary code mutations. `bun run test:oracle-gaps:policy` checks the test policy and gap comparison without starting databases.
 
