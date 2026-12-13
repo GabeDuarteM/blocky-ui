@@ -32,13 +32,13 @@
     "evidence": "The client ranking results agreed with and without the MySQL PRIMARY hint. A latency or query-plan change needs a separate benchmark.",
     "gaps": {
       "src/server/logs/sql/base-provider.ts#BaseSqlLogProvider.getTopClients:value-undefined:81eacc5590e2756e4ab3ebb9": "f112be22c694afcfa802ccb4",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:return-undefined:72da43d6fd2b361c0b11392d": "14f458c231945f660864c3e1",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:e0f6362c7405454086f46d96": "14f458c231945f660864c3e1",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:d541674908ceb8b65e9dc34c": "f1d6660fccdcff6e5c329fbb",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:8fafa2923eda190bc58e9f6b": "14f458c231945f660864c3e1",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:6e4149fe889c35f96276eb2e": "f1d6660fccdcff6e5c329fbb",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:1098c8a2fad63d20848ecad2": "f1d6660fccdcff6e5c329fbb",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:field-drop:01a54108e2152e8c672aef36": "14f458c231945f660864c3e1"
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:return-undefined:72da43d6fd2b361c0b11392d": "01f9992128fb483dd8c8f7ef",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:e0f6362c7405454086f46d96": "01f9992128fb483dd8c8f7ef",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:d541674908ceb8b65e9dc34c": "3c14ddd860276f50858d016b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:8fafa2923eda190bc58e9f6b": "01f9992128fb483dd8c8f7ef",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:6e4149fe889c35f96276eb2e": "3c14ddd860276f50858d016b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:binary-swap:1098c8a2fad63d20848ecad2": "3c14ddd860276f50858d016b",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getClientRankingIndexHints:field-drop:01a54108e2152e8c672aef36": "01f9992128fb483dd8c8f7ef"
     }
   },
   {
@@ -114,22 +114,22 @@
     "reason": "Changing when MySQL tries a recent window can change query cost.",
     "evidence": "The retained-history replay with 70,000 rows returned the same dense, sparse and deep pages on these routes. The small generated datasets cannot reach the recent-window boundary.",
     "gaps": {
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:9c500ebac69d4be47a30d8f9": "36bafbe7369eb0ddaf75a946",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:d71576cd5fc7bae99a4a6020": "36bafbe7369eb0ddaf75a946",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:193b1d4a1cf5318af75ccc5f": "bf6e3b365be9cc44e76eac11",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:982fbe072ea9c38c08d389c9": "bf6e3b365be9cc44e76eac11",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:39e01ba493e2c8da47e6602c": "bf6e3b365be9cc44e76eac11",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:drop-not:8df813163a54d9dfb75d74d3": "36bafbe7369eb0ddaf75a946",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:8f69357b0f76542465a70362": "ff6839372a073a91a9917638",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:e59faf9f6943a839e6bf9991": "36bafbe7369eb0ddaf75a946",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:2d666fd20b4245a27d3cb348": "d20166eeaf0f618428b07222",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:arithmetic-swap:23f70fd221344e2b07a6253f": "36bafbe7369eb0ddaf75a946",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:4c1c1138669b25c802bde7ef": "ff6839372a073a91a9917638",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:91e892d5a3f0f4a4cc4b8960": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:23ad9a8516da01afe5ff0da6": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:e61f815f6471861da364ad35": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:b2362bbce90dab4fd2d3f780": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:field-drop:b5056b31b42ea94e855a3d6c": "81890e4b36b2b698f10cfe7b"
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:9c500ebac69d4be47a30d8f9": "ce28f1b7f2d7fcdee3ae8c6e",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:d71576cd5fc7bae99a4a6020": "ce28f1b7f2d7fcdee3ae8c6e",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:193b1d4a1cf5318af75ccc5f": "c4677a9d0ab53fcc4b682856",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:982fbe072ea9c38c08d389c9": "c4677a9d0ab53fcc4b682856",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:39e01ba493e2c8da47e6602c": "c4677a9d0ab53fcc4b682856",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:drop-not:8df813163a54d9dfb75d74d3": "ce28f1b7f2d7fcdee3ae8c6e",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:8f69357b0f76542465a70362": "d2509df4239cbd7662a5cdfd",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:e59faf9f6943a839e6bf9991": "ce28f1b7f2d7fcdee3ae8c6e",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:2d666fd20b4245a27d3cb348": "d2adfc868275920596ae8b35",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:arithmetic-swap:23f70fd221344e2b07a6253f": "ce28f1b7f2d7fcdee3ae8c6e",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:4c1c1138669b25c802bde7ef": "d2509df4239cbd7662a5cdfd",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:91e892d5a3f0f4a4cc4b8960": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:23ad9a8516da01afe5ff0da6": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:e61f815f6471861da364ad35": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-false:b2362bbce90dab4fd2d3f780": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:field-drop:b5056b31b42ea94e855a3d6c": "93217e3318095bee3c7662f1"
     }
   },
   {
@@ -140,28 +140,28 @@
       "hash": "77d84d3e4ecbcd18514c192a"
     },
     "gaps": {
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:93bc1335946b1935b9e0e60a": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:de0e7aea2108b8d7d17d1f95": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:92ea01657e38eb5a5c8d30f8": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:return-undefined:8b85c10578cf381afb55dadc": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:return-undefined:5409c2e428d8fcc430136d46": "81890e4b36b2b698f10cfe7b",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:1e574a260b36d8e1eb2c9b15": "81890e4b36b2b698f10cfe7b"
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:93bc1335946b1935b9e0e60a": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:if-true:de0e7aea2108b8d7d17d1f95": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:binary-swap:92ea01657e38eb5a5c8d30f8": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:return-undefined:8b85c10578cf381afb55dadc": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:return-undefined:5409c2e428d8fcc430136d46": "93217e3318095bee3c7662f1",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.getQueryLogRows:value-undefined:1e574a260b36d8e1eb2c9b15": "93217e3318095bee3c7662f1"
     }
   },
   {
     "reason": "Using the full client predicate sooner preserves the matches.",
     "evidence": "The direct predicate and indexed lookup both found ss when MySQL grouped it with ß. Both returned 1,000 matches at the threshold and excluded an accent-only match. The overflow history still checks for truncation.",
     "gaps": {
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:if-true:efae2dab1d586f65a58a4882": "36bafbe7369eb0ddaf75a946",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:binary-swap:59867f8b3ea3b03cb9cabdc2": "d20166eeaf0f618428b07222",
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:if-true:a0c6c5521232c6016d3e6232": "36bafbe7369eb0ddaf75a946"
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:if-true:efae2dab1d586f65a58a4882": "ce28f1b7f2d7fcdee3ae8c6e",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:binary-swap:59867f8b3ea3b03cb9cabdc2": "d2adfc868275920596ae8b35",
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:if-true:a0c6c5521232c6016d3e6232": "ce28f1b7f2d7fcdee3ae8c6e"
     }
   },
   {
     "reason": "The final predicate filters the client candidates again.",
     "evidence": "Without the lookup condition, MySQL returned six candidate names instead of two. Both queries returned only ss after the final filter, and the overflow history verified the fallback when the candidate list exceeds 1,000 names.",
     "gaps": {
-      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:value-undefined:215b422a141b22f70baa0e44": "bf6e3b365be9cc44e76eac11"
+      "src/server/logs/mysql/provider.ts#MySQLLogProvider.clientFilter:value-undefined:215b422a141b22f70baa0e44": "c4677a9d0ab53fcc4b682856"
     }
   },
   {

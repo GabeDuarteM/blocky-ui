@@ -6,6 +6,7 @@ import { drizzle as pgDrizzle } from "drizzle-orm/postgres-js";
 import { createConnection } from "mysql2/promise";
 import postgres from "postgres";
 import { z } from "zod";
+import { publicKeyRetrieval } from "~/server/logs/mysql/public-key-retrieval";
 import { logEntries as mysqlTable } from "~/server/logs/mysql/schema";
 import { logEntries as pgTable } from "~/server/logs/postgres/schema";
 import { logEntries as sqliteTable } from "~/server/logs/sqlite/schema";
@@ -74,6 +75,7 @@ export async function importSql(
   if (type === "mysql") {
     const connection = await createConnection({
       uri: target,
+      ...publicKeyRetrieval(target),
       timezone: "Z",
       dateStrings: true,
     });

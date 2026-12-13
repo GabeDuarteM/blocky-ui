@@ -1,6 +1,7 @@
 import { asc, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { createConnection } from "mysql2/promise";
+import { publicKeyRetrieval } from "~/server/logs/mysql/public-key-retrieval";
 import { logEntries } from "~/server/logs/mysql/schema";
 import { mysqlPages } from "./mysql-pages";
 import { requireTransactionalTable } from "./mysql-storage";
@@ -16,6 +17,7 @@ export async function exportMysql(options: {
   const offset = options.offset ?? "+00:00";
   const connection = await createConnection({
     uri: options.url,
+    ...publicKeyRetrieval(options.url),
     timezone: offset,
     dateStrings: true,
     supportBigNumbers: true,
