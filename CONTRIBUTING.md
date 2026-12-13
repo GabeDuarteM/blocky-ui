@@ -77,9 +77,11 @@ Keep the exact regression as a named `histories.fixed` case alongside generated 
 
 - `bun run lint:oracles` runs TanStack's ESLint rules and checks conventional tests against the merge base with `origin/main`, including untracked files. Set `TEST_POLICY_BASE` to use another base. CI supplies the PR base or the previous push revision. Playwright specs in `e2e/` run separately. Biome still handles general linting and formatting.
 - `bun run test:oracles` runs the regular oracles, including all six query log providers. They also run with `bun run test` in CI. Use the seed and replay command printed on failure.
-- `bun run test:oracle-gaps` checks the log providers and coordinator against temporary code mutations. `bun run test:oracle-gaps:policy` checks the test policy and gap comparison without starting databases. Run these separately from regular CI.
+- `bun run test:oracle-gaps` checks the log providers and coordinator against temporary code mutations. `bun run test:oracle-gaps:policy` checks the test policy and gap comparison without starting databases.
 
 ### Reviewing mutation gaps
+
+The [Oracle mutation checks workflow](.github/workflows/oracle-gaps.yml) runs both campaigns on `main` every Monday at 04:17 UTC. You can also start it manually from GitHub Actions. Each job uploads its report for 14 days, even if the comparison fails. Start with `reviews.json` in the failed job's artifact. The workflow never updates the baselines.
 
 Both campaigns select production files in [the runner](scripts/oracle-gaps/run.ts). Add new targets there when extending a campaign. Keep this list independent of the oracles' `owns` entries so dropping an owner stays visible.
 
