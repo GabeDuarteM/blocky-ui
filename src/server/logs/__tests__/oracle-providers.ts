@@ -11,6 +11,8 @@ import { MySQLLogProvider } from "~/server/logs/mysql/provider";
 import { PostgreSQLLogProvider } from "~/server/logs/postgres/provider";
 import type { LogEntry, LogProvider } from "~/server/logs/types";
 import { VictoriaLogsProvider } from "~/server/logs/victorialogs/provider";
+import type { Observe } from "~/test/oracles";
+import { recordErrors } from "~/test/oracles";
 import { DAY, MINUTE } from "./chart-model";
 
 import {
@@ -174,21 +176,16 @@ async function mapProviders<T>(
   }
 }
 
-type RecordValue = (checkpoint: string, value: unknown) => void;
 export async function eachProvider(
   plan: Dataset,
-  observe: RecordValue,
-  read: (provider: LogProvider, record: RecordValue) => Promise<void>,
+  observe: Observe,
+  read: (provider: LogProvider, record: Observe) => Promise<void>,
 ) {
   const results = await mapProviders(plan, async (provider, name) => {
     const records: Observation[] = [];
-    const record: RecordValue = (key, value) =>
-      records.push({ checkpoint: `${name}:${key}`, value });
-    try {
-      await read(provider, record);
-    } catch (error) {
-      record("error", String(error));
-    }
+    await recordErrors(read)(provider, (key, value) =>
+      records.push({ checkpoint: `${name}:${key}`, value }),
+    );
     return records;
   });
   for (const { checkpoint, value } of results.flat()) {
@@ -215,9 +212,6 @@ export function noError(observations: Observations, law: string) {
       )
     : undefined;
 }
-
-export const observed = (observations: Observations, checkpoint: string) =>
-  observations.find((o) => o.checkpoint === checkpoint)?.value;
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;

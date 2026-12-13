@@ -2,15 +2,15 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { parseConfiguration } from "~/server/config/schema";
 import { createLogCoordinator } from "~/server/logs/coordinator";
+import { observed } from "~/test/oracles";
 import {
   BASE_NOW,
   eachProvider,
   finishReads,
   noError,
-  observed,
   PROVIDER_NAMES,
 } from "./oracle-providers";
-import { groups } from "./ranking-model";
+import { groups, searchNames } from "./ranking-model";
 import { makeEntry } from "./setup";
 
 const configuration = parseConfiguration({
@@ -126,11 +126,7 @@ oracleProperty({
       const items = groups(rows, field);
       const blocked = groups(blockedRows, field);
       const search = {
-        items: items
-          .filter((item) =>
-            item.name.toLowerCase().includes(query.toLowerCase()),
-          )
-          .slice(0, limit),
+        items: searchNames(items, query, limit),
         diagnostics: [],
       };
       return {

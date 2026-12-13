@@ -33,6 +33,7 @@
     "test:oracles": "vitest run .oracle.test.",
     "test:oracle-gaps": "bun scripts/oracle-gaps/run.ts providers",
     "test:oracle-gaps:policy": "bun scripts/oracle-gaps/run.ts policy",
+    "test:oracle-gaps:statistics": "bun scripts/oracle-gaps/run.ts statistics",
     "test:watch": "vitest",
     "log-data": "bunx tsx scripts/log-data/cli.ts"
   },

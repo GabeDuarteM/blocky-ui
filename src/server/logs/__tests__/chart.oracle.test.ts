@@ -1,6 +1,7 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { vi } from "vitest";
 import { aggregateQueriesOverTime } from "~/server/logs/aggregation-utils";
+import { observed } from "~/test/oracles";
 import {
   expectedChart,
   HOUR,
@@ -9,14 +10,13 @@ import {
   RANGE_NAMES,
   RANGES,
 } from "./chart-model";
+import { contains, kept } from "./filter-model";
 import type { History, Plan } from "./log-histories";
 import {
   BASE_HISTORY,
   BASE_ROW,
-  contains,
   historyArbitrary,
   kelvinHistory,
-  kept,
   resolve,
   WILDCARDS,
   wildcardRows,
@@ -25,7 +25,6 @@ import {
   eachProvider,
   isRecord,
   noError,
-  observed,
   PROVIDER_NAMES,
 } from "./oracle-providers";
 

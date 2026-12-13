@@ -5,7 +5,7 @@ import { mapConcurrent } from "~/server/utils/map-concurrent";
 
 const compress = promisify(deflate);
 const decompress = promisify(inflate);
-const BLOCK_SIZE = 512;
+export const BLOCK_SIZE = 512;
 const entrySchema = z.object({
   name: z.string(),
   count: z.number(),
