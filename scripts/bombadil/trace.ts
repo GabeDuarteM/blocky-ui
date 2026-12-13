@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import type { Observation } from "./coverage";
 import { observation } from "./coverage";
+import { loadingWait } from "./report";
 
 const actionSchema = z
   .union([z.string(), z.record(z.string(), z.unknown())])
@@ -13,6 +14,7 @@ const feedbackSchema = z.object({
   errors: z.array(z.string()),
   controls: z.array(z.string()),
   observations: z.array(observation).default([]),
+  loading: z.array(loadingWait).default([]),
 });
 
 const rowSchema = z.union([
@@ -95,6 +97,7 @@ export async function reduceTrace(
   lines: AsyncIterable<string> | Iterable<string>,
 ) {
   const samples: { action: string; ms: number }[] = [];
+  const loading = new Map<string, z.infer<typeof loadingWait>>();
   const errors: string[] = [];
   const observations: Observation[] = [];
   const duringBusy: string[] = [];
@@ -107,6 +110,16 @@ export async function reduceTrace(
   let previousErrors = new Set<string>();
   let nextIndex = 0;
   let pending: { action: string; start: number } | undefined;
+
+  function recordFeedback(feedback: z.infer<typeof feedbackSchema>) {
+    observations.push(...feedback.observations);
+    for (const wait of feedback.loading) {
+      loading.set(`${wait.navigation}:${wait.id}`, wait);
+    }
+    for (const control of feedback.controls) {
+      seen.add(control);
+    }
+  }
 
   function reportErrors(index: number, label: string, issues: string[]) {
     const currentErrors = new Set(issues);
@@ -142,10 +155,7 @@ export async function reduceTrace(
 
     const { index, metadata } = row;
     const { action, snapshots: feedback, timestamp, violations } = metadata;
-    observations.push(...feedback.observations);
-    for (const control of feedback.controls) {
-      seen.add(control);
-    }
+    recordFeedback(feedback);
     const { label, control } = describe(action);
     if (control) {
       clicked.add(control);
@@ -173,6 +183,7 @@ export async function reduceTrace(
   finish(unfinished);
   return {
     samples,
+    loading: [...loading.values()],
     errors,
     unfinished,
     duringBusy,

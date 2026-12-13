@@ -13,8 +13,11 @@ import { checkControls, checkRecovery } from "./controls.ts";
 import type { ScriptReport } from "./coverage.ts";
 import { demoOutage } from "./demo-outage.ts";
 import { installInventory } from "./inventory.ts";
+import { createLoadingTracker, timingBudgetMs } from "./loading.ts";
+import { installLoading } from "./loading-regions.ts";
 import { checkDashboard, logCoverage } from "./logs.ts";
 import { checkMalformedQuery, injectedNotices } from "./recovery.ts";
+import type { Measurements } from "./report.ts";
 import { checkDemo, checkFallback, checkLive } from "./scenarios.ts";
 import { busySelector, errorSelector } from "./selectors.ts";
 import { checkSources } from "./sources.ts";
@@ -29,6 +32,7 @@ declare global {
 process.env.TZ = "UTC";
 
 const report: ScriptReport = { observations: [], scenarios: [] };
+const loading: Measurements["loading"] = [];
 const [, , url, pass, repeat, file, output = "", mode] = process.argv;
 if (!(url && pass && repeat && output)) {
   throw new Error("Missing browser campaign arguments");
@@ -100,13 +104,17 @@ async function check(
 type Failures = Map<number, { name: string; reason: string }>;
 async function saveCoverage(page: Page, firstSample: number, failed: Failures) {
   const observed = await page
-    .evaluate(() => document.readDashboardControls?.().observations)
+    .evaluate(() => ({
+      observations: document.readDashboardControls?.().observations,
+      loading: document.readLoading?.(),
+    }))
     .catch(() => undefined);
-  if (observed) {
-    report.observations.push(...observed);
+  if (observed?.observations && observed.loading) {
+    report.observations.push(...observed.observations);
+    loading.push(...observed.loading);
   } else {
     process.exitCode = 1;
-    console.error("Missing control inventory");
+    console.error("Missing control inventory or loading observations");
   }
   const scale = pass === "scale" || pass === "scale-mobile";
   if (scale && !statisticsCoverage.length) {
@@ -165,6 +173,9 @@ async function runOnce(origin: string, iteration: number) {
   });
   page.setDefaultTimeout(file ? timeout : 15_000);
   await page.addInitScript({ content: `(${installInventory.toString()})();` });
+  await page.addInitScript({
+    content: `(${installLoading.toString()})(document, ${JSON.stringify(busySelector)}, (${createLoadingTracker.toString()})(${timingBudgetMs}));`,
+  });
   let apiEnabled = true;
   const problems = new Set<string>();
   const dashboardError = new Error("Dashboard reported errors");
@@ -286,6 +297,6 @@ try {
     await runOnce(url, i);
   }
 } finally {
-  console.log(JSON.stringify(samples));
+  console.log(JSON.stringify({ samples, loading }));
   await browser.close();
 }

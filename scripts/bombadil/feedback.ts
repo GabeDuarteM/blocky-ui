@@ -2,12 +2,21 @@ import { always } from "@antithesishq/bombadil";
 import { extract } from "@antithesishq/bombadil/browser";
 import { commandFailure, demoOutage, queryFailure } from "./demo-outage.ts";
 import { installInventory } from "./inventory.ts";
+import { createLoadingTracker, timingBudgetMs } from "./loading.ts";
+import { installLoading } from "./loading-regions.ts";
 import { busySelector, errorSelector } from "./selectors.ts";
 
 const expectedToasts = new WeakMap<Element, string>();
 
 export const feedback = extract(({ document, console, errors }) => {
   const read = document.readDashboardControls ?? installInventory(document);
+  const readLoading =
+    document.readLoading ??
+    installLoading(
+      document,
+      busySelector,
+      createLoadingTracker<Element>(timingBudgetMs),
+    );
   const visible = (selector: string) =>
     Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(
       (node) => node.getClientRects().length,
@@ -42,6 +51,7 @@ export const feedback = extract(({ document, console, errors }) => {
     .filter(Boolean);
   return {
     ...inventory,
+    loading: readLoading(),
     expected,
     controls,
     busy:

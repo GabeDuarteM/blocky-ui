@@ -26,7 +26,8 @@ import { logSamples } from "./log-samples";
 import { filterCases, searches, supportsScale } from "./matrix";
 import { focusedControls, plannedControls } from "./plan";
 import { providers } from "./providers";
-import { readSamples, timings } from "./report";
+import type { Measurements } from "./report";
+import { readMeasurements, timings } from "./report";
 import { analyzeTrace } from "./trace";
 import { writeWalk } from "./walk-data";
 
@@ -62,7 +63,7 @@ if (values.help) {
   --exhaustive       Expand pagination, chart and ranking checks.
   --duration <sec>   Set the exploration time per phase. Aggressive phases cap at 30s.
   --repeat <count>   Repeat scripted checks with fresh browsers and a warm server.
-  --enforce          Fail on actions taking at least one second.
+  --enforce          Fail on actions or continuous visible loads lasting at least one second.
   --enforce-coverage Fail on missed required controls or unregistered controls.
 
 Non-SQLite providers use generated rows and run only scale and scale-mobile.
@@ -142,11 +143,23 @@ process.once("SIGTERM", () => {
   process.exitCode = 143;
 });
 
-const samples: ReturnType<typeof readSamples> = [];
+const samples: Measurements["samples"] = [];
+const loading: (Measurements["loading"][number] & { phase: string })[] = [];
+
 const errors: string[] = [];
 const random: Record<string, unknown> = {};
 
 const coverage = new Map<Pass, ScriptReport>();
+
+function recordLoading(phase: string, waits: Measurements["loading"]) {
+  for (const wait of waits) {
+    loading.push({ phase, ...wait });
+    console.log(
+      `${phase} / ${wait.region} loading for ${wait.unfinished ? "at least " : ""}${Math.round(wait.ms)} ms`,
+    );
+  }
+}
+
 function coverageFor(setups: Pass[]) {
   const registered = setups.flatMap(plannedControls);
   return controlCoverage(
@@ -193,6 +206,7 @@ function save() {
     provider,
     browser: values.browser,
     ...report,
+    loading,
     missingFilters,
     random,
     errors,
@@ -243,11 +257,17 @@ function measure(pass: Pass, url: string, proxy?: string) {
       scriptReport.parse(JSON.parse(readFileSync(inventory, "utf8"))),
     );
   }
-  const results = measured.stdout.trim() ? readSamples(measured.stdout) : [];
+  const results = measured.stdout.trim()
+    ? readMeasurements(measured.stdout)
+    : { samples: [], loading: [] };
+  recordLoading(`${pass} / scripted`, results.loading);
   samples.push(
-    ...results.map(({ action, ms }) => ({ action: `${pass} / ${action}`, ms })),
+    ...results.samples.map(({ action, ms }) => ({
+      action: `${pass} / ${action}`,
+      ms,
+    })),
   );
-  if (measured.status !== 0 || !results.length) {
+  if (measured.status !== 0 || !results.samples.length) {
     const path = `${traces}/${pass}-failure.txt`;
     fail(
       pass,
@@ -257,7 +277,7 @@ function measure(pass: Pass, url: string, proxy?: string) {
     );
   }
   save();
-  return measured.status === 0 && results.length > 0;
+  return measured.status === 0 && results.samples.length > 0;
 }
 
 async function exercise(pass: Pass, url: string, proxy?: string) {
@@ -355,8 +375,9 @@ async function explore(
 function recordRandom(
   pass: Pass,
   phase: string,
-  result: Awaited<ReturnType<typeof analyzeTrace>>,
+  { loading: waits, ...result }: Awaited<ReturnType<typeof analyzeTrace>>,
 ) {
+  recordLoading(`${phase} / random`, waits);
   const report = timings(result.samples);
   const clicked = new Set(result.clicked);
   const missed =
@@ -431,7 +452,7 @@ if (report.missingFilters.length && !process.exitCode) {
   save();
 }
 console.log(
-  `${report.violations} of ${samples.length} scripted actions and ${randomMisses} random ${randomMisses === 1 ? "action" : "actions"} took at least one second. Report: ${traces}/timings.json`,
+  `At least one second | scripted actions ${report.violations}/${samples.length} | random actions ${randomMisses} | visible loading intervals ${loading.length}\nReport: ${traces}/timings.json`,
 );
 if (values["enforce-coverage"] && !report.overall.complete) {
   errors.push(
@@ -440,6 +461,9 @@ if (values["enforce-coverage"] && !report.overall.complete) {
   console.error(errors.at(-1));
   save();
 }
-if (errors.length || (values.enforce && report.violations + randomMisses > 0)) {
+if (
+  errors.length ||
+  (values.enforce && report.violations + randomMisses + loading.length > 0)
+) {
   process.exitCode ||= 1;
 }

@@ -31,6 +31,14 @@ const actions = {
   'lookup("test")': { Custom: { name: "lookup", arguments: ["test"] } },
 };
 
+const loading = {
+  navigation: 123,
+  id: 1,
+  region: "Chart filter",
+  start: 50,
+  ms: 1000,
+  unfinished: true,
+};
 const step = fc.record({
   action: fc.constantFrom(
     "Wait",
@@ -50,10 +58,21 @@ const step = fc.record({
   busy: fc.boolean(),
   us: fc.integer({ min: 1, max: 90_000_000 }),
   failure: fc.boolean(),
+  loading: fc.option(
+    fc.record({
+      navigation: fc.constantFrom<number>(123, 456),
+      id: fc.integer({ min: 1, max: 3 }),
+      region: fc.constantFrom<string>("Chart filter", "Query logs"),
+      start: fc.integer({ min: 0, max: 500 }),
+      ms: fc.integer({ min: 1000, max: 5000 }),
+      unfinished: fc.boolean(),
+    }),
+  ),
 });
 
 const click = {
   action: "Click Next",
+  loading: null,
   stale: false,
   busy: true,
   us: 2500,
@@ -62,6 +81,7 @@ const click = {
 const wait = {
   stale: false,
   action: "Wait",
+  loading: null,
   busy: false,
   us: 3750,
   failure: true,
@@ -76,7 +96,7 @@ oracleProperty({
   ],
   law: {
     statement:
-      "Each action owns the time through its first idle snapshot with matching results before the next action. A history mismatch keeps an action pending, survives an interruption and explains property failures. Unsettled actions retain the minimum elapsed time observed before interruption or trace end, separate from completed samples. Report distinct controls, and report each error when it first appears or recurs after clearing, with its triggering action and state. Repeated property failures share their name even when snapshots differ. Preserve control events and identify actions that started while the prior snapshot was busy. Reject actions with no name and identify missing dashboard feedback.",
+      "Each action owns the time through its first idle snapshot with matching results before the next action. A history mismatch keeps an action pending, survives an interruption and explains property failures. Unsettled actions retain the minimum elapsed time observed before interruption or trace end, separate from completed samples. Report distinct controls, and report each error when it first appears or recurs after clearing, with its triggering action and state. Repeated property failures share their name even when snapshots differ. Preserve control events and identify actions that started while the prior snapshot was busy. Reject actions with no name and identify missing dashboard feedback. Each slow loading interval keeps its latest observation across actions, scoped to one navigation.",
     authority:
       "Bombadil trace --json state indices, action metadata and the dashboard feedback extractor.",
     limits:
@@ -88,6 +108,23 @@ oracleProperty({
     runs: 50,
     bases: 3,
     fixed: [
+      {
+        name: "one search across keys, then another after reload",
+        history: [
+          { ...click, loading },
+          {
+            ...click,
+            action: "PressKey 13",
+            loading: { ...loading, ms: 1100 },
+          },
+          { ...wait, loading: { ...loading, ms: 1238, unfinished: false } },
+          {
+            ...click,
+            action: "Reload",
+            loading: { ...loading, navigation: 456 },
+          },
+        ],
+      },
       {
         name: "idle dashboard keeps stale rows through a reported violation",
         history: [
@@ -229,7 +266,16 @@ oracleProperty({
       const observations = prefix
         .filter((s) => s.action === "Click Next")
         .map(() => ({ id: "Logs / Next", state: "enabled", event: "click" }));
+      const waits = prefix.flatMap((s) => s.loading ?? []);
+      const sameWait = (a: typeof loading, b: typeof loading) =>
+        a.navigation === b.navigation && a.id === b.id;
       return {
+        loading: waits
+          .filter(
+            (item, i) =>
+              waits.findIndex((other) => sameWait(item, other)) === i,
+          )
+          .map((item) => waits.findLast((other) => sameWait(item, other))),
         samples,
         errors,
         unfinished,
@@ -261,6 +307,7 @@ oracleProperty({
       timestamp += s.us;
       const feedback = {
         busy: s.busy,
+        loading: s.loading ? [s.loading] : [],
         errors: s.failure ? ["offline", "offline"] : [],
         controls: s.action === "Click Next" ? ["Next", "AAAA"] : [],
         observations:

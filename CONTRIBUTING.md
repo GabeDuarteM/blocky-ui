@@ -110,7 +110,7 @@ Run `bun run test:bombadil` with Node 24.15 or newer, Chrome, curl and Docker or
 
 Use `--exhaustive` for deeper checks or `--only mobile` for a single setup. Run `bun run test:bombadil --help` for all options.
 
-Open `coverage.json` in the printed run directory to see which scenarios ran, which controls were exercised and why checks were skipped. See `timings.json` for errors and slow interactions. Correctness errors fail the run. Use `--enforce` to also fail on interactions taking at least one second.
+Open `coverage.json` in the printed run directory to see which scenarios ran, which controls were exercised and why checks were skipped. See `timings.json` for errors and slow interactions. Correctness errors fail the run. Use `--enforce` to also fail when an interaction or a visible loading indicator lasts at least one second.
 
 ## Adding a Changeset
 
