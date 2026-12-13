@@ -37,17 +37,14 @@ export async function listCsvFiles(
   since = Number.NEGATIVE_INFINITY,
 ) {
   const names = await readdir(directory);
-  const candidates = names.flatMap((name) => {
+  const logs = names.flatMap((name) => {
     const day = fileDay(name);
-    if (
-      !name.endsWith(".log") ||
-      (perClient && !day) ||
-      (day && day.end <= since)
-    ) {
+    if (!name.endsWith(".log") || (perClient && !day)) {
       return [];
     }
     return [{ path: join(directory, name), day }];
   });
+  const candidates = logs.filter(({ day }) => !day || day.end > since);
   const files = (
     await mapConcurrent(candidates, 4, async (file) => {
       try {
@@ -80,7 +77,21 @@ export async function listCsvFiles(
   if (dated.length > 0 || perClient) {
     return dated.sort((a, b) => a.path.localeCompare(b.path));
   }
+  const expired = logs.filter(({ day }) => day && day.end <= since);
+  if (files.length === 0 || (await someRegularFile(expired))) {
+    return [];
+  }
   return files.sort((a, b) => b.modified - a.modified).slice(0, 1);
+}
+
+async function someRegularFile(candidates: { path: string }[]) {
+  const found = await mapConcurrent(candidates, 4, (file) =>
+    stat(file.path).then(
+      (info) => info.isFile(),
+      () => false,
+    ),
+  );
+  return found.includes(true);
 }
 
 export type CsvFile = Awaited<ReturnType<typeof listCsvFiles>>[number];

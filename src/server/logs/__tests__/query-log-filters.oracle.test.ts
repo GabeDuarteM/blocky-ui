@@ -3,18 +3,22 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { vi } from "vitest";
 import { normalizeLogTimestamp } from "~/server/logs/timestamp";
-import type { LogEntry, QueryLogFilters } from "~/server/logs/types";
+import type { LogEntry } from "~/server/logs/types";
+import { observed } from "~/test/oracles";
 import { HOUR } from "./chart-model";
+import type { FilterKey } from "./filter-model";
+import {
+  contains,
+  FILTER_KEYS,
+  FILTER_RULES,
+  matchesLogFilters,
+} from "./filter-model";
 import type { GeneratedRow, History, Plan, PlanRow } from "./log-histories";
 import {
   BASE_HISTORY,
   BASE_ROW,
-  contains,
-  FILTER_KEYS,
   historyArbitrary,
   kelvinHistory,
-  kept,
-  lower,
   NON_ASCII,
   RESPONSE_TYPES,
   resolve,
@@ -29,41 +33,9 @@ import {
   isRecord,
   mysqlWithRows,
   noError,
-  observed,
   PROVIDER_NAMES,
 } from "./oracle-providers";
 import { makeEntry } from "./setup";
-
-type FilterKey = (typeof FILTER_KEYS)[number];
-
-const FILTER_RULES = {
-  search: (row, filters) => contains(row.questionName, filters.search),
-  domain: (row, filters) =>
-    filters.domain === undefined ||
-    (row.questionName !== null &&
-      lower(row.questionName) === lower(filters.domain)),
-  client: (row, filters) => contains(row.clientName, filters.client),
-  responseType: (row, filters) =>
-    filters.responseType === undefined ||
-    row.responseType === filters.responseType,
-  questionType: (row, filters) =>
-    filters.questionType === undefined ||
-    row.questionType === filters.questionType,
-  excludedHostnames: (row, filters) => kept(row, filters.excludedHostnames),
-} satisfies Record<
-  FilterKey,
-  (row: PlanRow, filters: QueryLogFilters) => boolean
->;
-
-function matchesLogFilters(
-  row: PlanRow,
-  filters: QueryLogFilters,
-  skip?: FilterKey,
-) {
-  return FILTER_KEYS.every(
-    (key) => key === skip || FILTER_RULES[key](row, filters),
-  );
-}
 
 const SQL_PROVIDER = {
   sqlite: true,

@@ -1,19 +1,16 @@
 import path from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
+import { campaignName, campaigns } from "./scripts/oracle-gaps/campaigns";
 
 const oracleGaps = process.env.BLOCKY_ORACLE_GAPS;
-const providers = oracleGaps === "providers";
+const campaign = oracleGaps
+  ? campaigns[campaignName.parse(oracleGaps)]
+  : undefined;
 
 export default defineConfig({
   test: {
-    include: oracleGaps
-      ? [
-          providers
-            ? "src/server/logs/**/*.oracle.test.{ts,tsx}"
-            : "scripts/**/*.oracle.test.{ts,tsx}",
-        ]
-      : configDefaults.include,
-    globalSetup: providers ? ["./src/server/logs/__tests__/containers.ts"] : [],
+    include: campaign ? [campaign.tests] : configDefaults.include,
+    globalSetup: campaign ? [...campaign.globalSetup] : [],
     exclude: [...configDefaults.exclude, "e2e/**"],
   },
   resolve: {

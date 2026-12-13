@@ -1,6 +1,8 @@
 import fc from "fast-check";
 import type { QueryLogFilters } from "~/server/logs/types";
+import type { ArbitraryValue } from "~/test/oracles";
 import { DAY, HOUR, MINUTE, OFF_BOUNDARY, RANGE_NAMES } from "./chart-model";
+import { FILTER_KEYS } from "./filter-model";
 import { BASE_NOW, BEFORE_MIDNIGHT } from "./oracle-providers";
 
 const LETTERS = [
@@ -27,14 +29,6 @@ export const WILDCARDS = /[_%]/u;
 export const RESPONSE_TYPES = ["RESOLVED", "BLOCKED", "CACHED", "CONDITIONAL"];
 const QUESTION_TYPES = ["A", "AAAA", "HTTPS"];
 const HOSTNAMES = ["h1", "h2"];
-export const FILTER_KEYS = [
-  "search",
-  "domain",
-  "client",
-  "responseType",
-  "questionType",
-  "excludedHostnames",
-] as const;
 const CHART_FILTER_KEYS = ["domain", "client"] as const;
 
 const text = (maxLength: number) =>
@@ -102,7 +96,6 @@ export const historyArbitrary = fc.record({
   chartValues: fc.record({ domain: partArbitrary, client: partArbitrary }),
 });
 
-export type ArbitraryValue<T> = T extends fc.Arbitrary<infer V> ? V : never;
 export type History = ArbitraryValue<typeof historyArbitrary>;
 export type GeneratedRow = ArbitraryValue<typeof rowArbitrary>;
 type Part = ArbitraryValue<typeof partArbitrary>;
@@ -197,12 +190,6 @@ export function resolve(history: History): Plan {
     },
   };
 }
-
-export const lower = (value: string) => value.toLowerCase();
-export const contains = (value: string | null, part: string | undefined) =>
-  part === undefined || (value !== null && lower(value).includes(lower(part)));
-export const kept = (row: PlanRow, excludedHostnames: string[] | undefined) =>
-  row.hostname === null || !(excludedHostnames ?? []).includes(row.hostname);
 
 export const BASE_ROW: GeneratedRow = {
   clientIp: "10.0.0.1",

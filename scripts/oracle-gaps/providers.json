@@ -70,7 +70,7 @@
     "evidence": "The first-page case in src/server/logs/csv/provider.test.ts observed three scans instead of one with each of these changes. Keep that coverage until the oracle measures this behavior.",
     "witness": {
       "file": "src/server/logs/csv/provider.test.ts",
-      "hash": "0a41567cc9a454bac8dd887a"
+      "hash": "f9a51be7e13a2a698134e89e"
     },
     "gaps": {
       "src/server/logs/csv/provider.ts#CsvLogProvider.getQueryLogRows:binary-swap:998179188da9714904bdc94c": "86fbb9aee644a9699adb5008",
@@ -217,6 +217,300 @@
     "evidence": "On one million synthetic rows, searching for google returned the same 60,415 matches with both predicates. The Unicode-only version made 1,000,901 JavaScript calls and took 369 ms. The optimized version made 3,090 calls and took 194 ms. Timings are medians of nine alternating runs.",
     "gaps": {
       "src/server/logs/sqlite/provider.ts#compareIgnoringCase:if-true:60c9a840ac2b553bae188790": "9072610e4b7e98121cafe60e"
+    }
+  },
+  {
+    "reason": "A separate integration test checks deep pages against new rows and full counts.",
+    "evidence": "\"keeps a deep page stable when new rows arrive during the seek\" failed with each change. Without the snapshot the deep page includes rows added during the seek, and without the indexed count the seek takes the counted path, whose full counts also see them. The oracles use fixed data, so neither difference shows there.",
+    "witness": {
+      "file": "src/server/logs/coordinator.test.ts",
+      "hash": "9ac86b581c1b0122d916df29"
+    },
+    "gaps": {
+      "src/server/logs/coordinator.ts#rows:field-drop:f4ee1f57b228d1dbd49b35ee": "ae165e059af57ec8652183f2",
+      "src/server/logs/coordinator.ts#rows:value-undefined:463a692981eb6ce4ef7cf493": "ae165e059af57ec8652183f2",
+      "src/server/logs/coordinator.ts#rows:field-drop:a9eab8930f7f5fde1764c722": "6e827b9455387e7685b76b03",
+      "src/server/logs/coordinator.ts#rows:value-undefined:85b957fbc418747ddaa2ca3a": "ae165e059af57ec8652183f2",
+      "src/server/logs/coordinator.ts#rows:field-drop:62501da7e9d8d5cc65e55773": "ae165e059af57ec8652183f2"
+    }
+  },
+  {
+    "reason": "A merge that loses a source is discarded and run again without it.",
+    "evidence": "Once a read fails, rows merges again over the remaining sources and drops the first result, and mergePage never has two reads of one source in flight. These changes only touch reads of the failed source inside the discarded merge, or a second failure that the guard before each read prevents. merged-pagination fails sources partway through a seek and on a seek count, and passed with each change.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#rows:value-undefined:39d278b601800eddd1ae0fc3": "ae165e059af57ec8652183f2",
+      "src/server/logs/coordinator.ts#read:if-false:c03243c45144ab8c1ae4283a": "301bce3349dd337e8a412c87",
+      "src/server/logs/coordinator.ts#read:value-undefined:2dd651791c25cc9daaef93da": "301bce3349dd337e8a412c87",
+      "src/server/logs/coordinator.ts#read:if-true:2b2d85c1215aa5b320e22d72": "a89c778426509d0ea4902ae5",
+      "src/server/logs/coordinator.ts#read:value-undefined:d897d3910cfc43433fc84ea0": "9ad676ea938b12dcd589d906"
+    }
+  },
+  {
+    "reason": "A pivot count that is too low only adds seek rounds.",
+    "evidence": "Both changes make countBefore report fewer rows before the pivot, so the other sources advance less in that round and the next round continues from there. The merge-page oracle returned the right pages with every such count lowered by one, and merged-pagination passed with each change.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#rows:value-undefined:77205ce1cc5727b56273ef2b": "ae165e059af57ec8652183f2",
+      "src/server/logs/coordinator.ts#rows:value-undefined:454febc97e6967ad3fc52423": "6e827b9455387e7685b76b03"
+    }
+  },
+  {
+    "reason": "The pivot's own source never counts rows before the pivot.",
+    "evidence": "Only the source that supplied the pivot has the pivot's source id, and mergePage skips that source when it advances the others, so the comparison never sees equal ids.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#rows:binary-swap:fc606b177739db9de570970c": "ab9f89b5a91555dc4d0a04f0"
+    }
+  },
+  {
+    "reason": "Returning only after a failure keeps the retry loop running, which oracle-gaps labels indeterminate.",
+    "evidence": "M165 never leaves the retry loop, even after every source has failed and no reads remain, so merged-pagination runs until the campaign stops it instead of failing. Run alone, it hangs merged-pagination until its time limit.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#rows:if-false:48a99928161895b1f17347d1": "bf4001649d6715465d8f8655"
+    }
+  },
+  {
+    "reason": "Every provider already returns its buckets in time order.",
+    "evidence": "Each provider builds its chart with fillQueriesOverTime, which lists every bucket of the range in ascending order, so merging them keeps the order. Only sources that read the clock on opposite sides of a bucket boundary would merge out of order, and the oracle cannot place a clock tick between concurrent provider calls.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#queriesOverTime:value-undefined:f200aea8969bc7857f22ed63": "e09ab8a2afe60bc5974109c9"
+    }
+  },
+  {
+    "reason": "A result without its success flag still reads as a failure.",
+    "evidence": "run tests result.success, and a missing flag is falsy like false. src/server/logs/coordinator.test.ts and both coordinator oracles passed with the change.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#run:field-drop:b4f77357a352d2e19ec036e0": "9ad676ea938b12dcd589d906"
+    }
+  },
+  {
+    "reason": "Providers apply a ranking offset only together with a limit.",
+    "evidence": "Coordinator rankings never pass a limit. Without one, the SQL providers skip limit and offset, VictoriaLogs adds no pagination and CSV slices from undefined, which starts at the first row.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#ranking:field-drop:b8c2c57c010104827869cae2": "e09ab8a2afe60bc5974109c9"
+    }
+  },
+  {
+    "reason": "Providers treat a missing ranking filter as all queries.",
+    "evidence": "The SQL, CSV and VictoriaLogs rankings only check filter === \"blocked\". MySQL also uses the filter to choose an index hint, which changes the query plan but not the rows.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#search:field-drop:79140b00406bd35e47cf8f2e": "e09ab8a2afe60bc5974109c9"
+    }
+  },
+  {
+    "reason": "Query types never show a blocked count.",
+    "evidence": "queryTypes maps the ranked rows to type, count and percentage, so the blocked sum, NaN without the field, is dropped.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#queryTypes:field-drop:06d0fd0b6acc44a5cf98d407": "e09ab8a2afe60bc5974109c9"
+    }
+  },
+  {
+    "reason": "A match of the password pattern always has its named groups.",
+    "evidence": "urlPasswordPattern declares the password group, so exec returns groups whenever it matches. A target the pattern does not match already stops at the optional chain after exec, which source-failures covers.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#secretsOf:optional-chain:d96a32ab6e0ca80cdf1b2790": "bc2c532abef4e54eb43fdab0"
+    }
+  },
+  {
+    "reason": "Empty secrets are dropped before redaction.",
+    "evidence": "sourceFailure filters the secrets with Boolean before replacing them, so the undefined that flatMap keeps never reaches replaceAll.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#secretsOf:return-undefined:0bba0be8749807c09713385d": "bc2c532abef4e54eb43fdab0"
+    }
+  },
+  {
+    "reason": "Failures are only reported for configured sources.",
+    "evidence": "sourceFailure receives ids from sources.select, which only lists keys of configuration.logSources.",
+    "gaps": {
+      "src/server/logs/coordinator.ts#sourceFailure:optional-chain:d3c2b4c4c3ff0abda5e23b50": "bc2c532abef4e54eb43fdab0"
+    }
+  },
+  {
+    "reason": "A separate integration test checks that sources share connections and retry a failed one.",
+    "evidence": "\"keeps available results and retries a failed source initialization\" failed with each change, and \"reads shared sources once and retains unknown records when every mapped owner is unselected\" also failed when a source was opened again for every read. The oracles create a fresh coordinator per history and their providers count no connections.",
+    "witness": {
+      "file": "src/server/logs/coordinator.test.ts",
+      "hash": "9ac86b581c1b0122d916df29"
+    },
+    "gaps": {
+      "src/server/logs/sources.ts#providerFor:value-undefined:48b5d075b03964f21f11b2ff": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#providerFor:if-false:193e8018b1167eb8278d6600": "1521b4de6ec0c053f7403090",
+      "src/server/logs/sources.ts#providerFor:delete-call:a195512efdff0aec31ef134d": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#providerFor:delete-call:c22204a097b29170edaec8cf": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#providerFor:if-false:7b6d26e8de84e0ef5e283826": "1521b4de6ec0c053f7403090",
+      "src/server/logs/sources.ts#providerFor:binary-swap:b9a1ab01a60e3075e0e2f1dd": "1521b4de6ec0c053f7403090",
+      "src/server/logs/sources.ts#providerFor:value-undefined:e34ae17fc228613e7eb30620": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#providerFor:delete-call:271421bd0d2f6c6bcaad4134": "2ce379449e41f0ea6bef25ef"
+    }
+  },
+  {
+    "reason": "Only this rejection handler removes a pending provider.",
+    "evidence": "The map can hold a different promise for the id only after this entry was deleted and the source opened again, and only this handler deletes entries, so the comparison is always true when it runs.",
+    "gaps": {
+      "src/server/logs/sources.ts#providerFor:if-true:3d0e0c81a589664cffd6422b": "24e2940de6ae4b728d9d770f"
+    }
+  },
+  {
+    "reason": "Providers are only opened for configured sources.",
+    "evidence": "providerFor is only reached through select, whose sources come from the keys of configuration.logSources.",
+    "gaps": {
+      "src/server/logs/sources.ts#providerFor:if-false:89dc5b18e3858736870926b4": "24e2940de6ae4b728d9d770f"
+    }
+  },
+  {
+    "reason": "Every owner of a source has a logs setting.",
+    "evidence": "Owners are the servers whose logs.source names the source, so logs is defined for each of them. M63 and M64 also run only when the source has exactly one owner.",
+    "gaps": {
+      "src/server/logs/sources.ts#select:optional-chain:f7ebeca2ded2346a440d3176": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#select:optional-chain:1307c473fdb8b9cb84cc3bdf": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#identify:optional-chain:e3003d9929d3b93350c9ff19": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#identify:optional-chain:8ad983635d4a67cab7fff543": "2ce379449e41f0ea6bef25ef",
+      "src/server/logs/sources.ts#identify:optional-chain:eb0bba9758ef2666cf0a5e73": "2ce379449e41f0ea6bef25ef"
+    }
+  },
+  {
+    "reason": "A match of the file date pattern always has its named groups.",
+    "evidence": "fileDatePattern declares year, month and day groups, and fileDay returns before reading them when the name does not match.",
+    "gaps": {
+      "src/server/logs/csv/files.ts#fileDay:optional-chain:91e6efd2229b8e9ab1a6babf": "6d26a0df2b9bd77f2147286f",
+      "src/server/logs/csv/files.ts#fileDay:optional-chain:caa8f60eb213b73492aa6b76": "6d26a0df2b9bd77f2147286f",
+      "src/server/logs/csv/files.ts#fileDay:optional-chain:b788959edc8432d990a43776": "6d26a0df2b9bd77f2147286f"
+    }
+  },
+  {
+    "reason": "A date that rolls over always changes its day or its year.",
+    "evidence": "Day overflow moves to a later month with a different day number, and a month outside 1 to 12 moves to another year, so the year or the day check still rejects every impossible date. csv-cache reads a log named after February 30th.",
+    "gaps": {
+      "src/server/logs/csv/files.ts#fileDay:binary-swap:5a397b04d84c04d6973eba19": "6d26a0df2b9bd77f2147286f",
+      "src/server/logs/csv/files.ts#fileDay:binary-swap:2a5c7ffef7f034ce76cec6ba": "6d26a0df2b9bd77f2147286f"
+    }
+  },
+  {
+    "reason": "Without a day start, the reader filters whole-day logs by time.",
+    "evidence": "The day start only lets the reader skip the time filter for a log that lies entirely inside the range. Without it the reader applies the filter, which keeps every row of such a log.",
+    "gaps": {
+      "src/server/logs/csv/files.ts#fileDay:field-drop:b408026392f4e6d4cc58133a": "6d26a0df2b9bd77f2147286f",
+      "src/server/logs/csv/files.ts#fileDay:value-undefined:d760318700afe4e3e028da6d": "6d26a0df2b9bd77f2147286f"
+    }
+  },
+  {
+    "reason": "File system errors are always Error instances.",
+    "evidence": "The change only differs for a value that is not an Error but carries code \"ENOENT\". Node's fs promises reject with Error instances, and csv-cache covers both a missing and an unreadable file.",
+    "gaps": {
+      "src/server/logs/csv/files.ts#isMissingFile:binary-swap:e8806bc1aea702cee49a05ea": "6d26a0df2b9bd77f2147286f"
+    }
+  },
+  {
+    "reason": "The CSV provider sorts the files again before reading them.",
+    "evidence": "CsvLogProvider orders the listed files by day and then path, and the per-client provider and the reader sum counts, which do not depend on file order.",
+    "gaps": {
+      "src/server/logs/csv/files.ts#listCsvFiles:value-undefined:0b4ce346c750be0698cefbc4": "6d26a0df2b9bd77f2147286f"
+    }
+  },
+  {
+    "reason": "Only a file deleted between listing and reading reaches this handler.",
+    "evidence": "listCsvFiles skips files that are already missing, so the scan only fails with ENOENT when Blocky removes the file in between, a race that csv-cache cannot schedule.",
+    "gaps": {
+      "src/server/logs/csv/reader.ts#scan:if-true:6cc32684f4f581a2a00d5c65": "1d9e2b958187ebf5d4bd3cb0",
+      "src/server/logs/csv/reader.ts#scan:if-false:ed6fa8345ae315865e2c5545": "1d9e2b958187ebf5d4bd3cb0",
+      "src/server/logs/csv/reader.ts#scan:drop-not:2f96f702697e07f122bc7bf8": "1d9e2b958187ebf5d4bd3cb0",
+      "src/server/logs/csv/reader.ts#scan:value-undefined:d2c3d3d333383913f9183599": "1d9e2b958187ebf5d4bd3cb0"
+    }
+  },
+  {
+    "reason": "Cache limits and size estimates only bound memory.",
+    "evidence": "These settings decide when cached summaries and pages expire or are evicted, and a missing entry is read again from the file. csv-cache compares every read with a fresh read of the directory, and passed with each change.",
+    "gaps": {
+      "src/server/logs/csv/reader.ts#createCsvReader:field-drop:f7090b4eee8abbf9af91d770": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#createCsvReader:field-drop:59309f37b5ea57197d37d0c3": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#createCsvReader:field-drop:0c5710b99e7904ebcc5620ca": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#weightOf:field-drop:e2b12d20cae8ba402933c488": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#weightOf:value-undefined:61d053fabb872d58cd41b963": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#weightOf:value-undefined:d3f03c2a333e55e13c5f6c98": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#weightOf:arithmetic-swap:b0b1514e489d954eac950207": "f4e686ee1e6a34ad17df0c06",
+      "src/server/logs/csv/reader.ts#createCsvReader:field-drop:efb9432dacc691da71db3950": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#createCsvReader:field-drop:5af5cab8413110acd2800f12": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#createCsvReader:field-drop:45c49a66ff313a05f20789b4": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#weightOf:field-drop:ee457739851c7ee7613e43bf": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#weightOf:value-undefined:8ae56134a1938407e429e379": "8a82e9c9a40542d5dc4c5798",
+      "src/server/logs/csv/reader.ts#weightOf:value-undefined:4b91c46b2789ca57780509e9": "8a82e9c9a40542d5dc4c5798"
+    }
+  },
+  {
+    "reason": "A failing size estimate leaves the request pending.",
+    "evidence": "Both changes make the weight function throw while the result is stored, so the request never settles and Vitest reports the error outside the test, which oracle-gaps files as a setup error. Run alone, csv-cache hangs until its time limit with either change.",
+    "gaps": {
+      "src/server/logs/csv/reader.ts#weightOf:value-undefined:f6f3337f844fcf55b2fc441c": "6bbfe496bd8d435c493e2115",
+      "src/server/logs/csv/reader.ts#weightOf:binary-swap:5765deab3c2b8d18f979e022": "88413ebdff9f9ce75b523072"
+    }
+  },
+  {
+    "reason": "Only a range starting exactly at midnight reaches this comparison.",
+    "evidence": "since equals a log's day start only when the range starts at that midnight. Every row of that log is then inside the range, so filtering by time or not gives the same counts.",
+    "gaps": {
+      "src/server/logs/csv/reader.ts#groups:binary-swap:ec76626220a1b40f0eecc331": "3844840ccf023bff2d630a43"
+    }
+  },
+  {
+    "reason": "The single source shortcut only runs with one source.",
+    "evidence": "sources[0] is defined whenever sources.length is 1.",
+    "gaps": {
+      "src/server/logs/merge-page.ts#mergePage:optional-chain:a9ff9253c36425d8ea61651f": "b80371292968dfc8e23dd2d5"
+    }
+  },
+  {
+    "reason": "A seek round always has a pivot.",
+    "evidence": "The round only reaches the sort when every candidate has an item, and there is at least one candidate, so first is always defined.",
+    "gaps": {
+      "src/server/logs/merge-page.ts#mergePage:if-true:6e11eeda88c9dcf1e370e5f9": "54a7fff539467ea9a8bfe629"
+    }
+  },
+  {
+    "reason": "A seek never continues with a single source left.",
+    "evidence": "After trimPrefix, skip is at most the rows left in all other sources, for every source, and each round lowers both sides by the same amount. With one source left, skip is already zero and the loop has ended. 20,000 random seeks with stale counts never reached this branch.",
+    "gaps": {
+      "src/server/logs/merge-page.ts#mergePage:if-false:d83560010bc7e8ea349ee386": "54a7fff539467ea9a8bfe629",
+      "src/server/logs/merge-page.ts#mergePage:if-true:82471dd7430c224bafa0921d": "fb2ab8223f173288f8bcfc9d",
+      "src/server/logs/merge-page.ts#mergePage:if-false:386eef9a9b4b57d981994a78": "fb2ab8223f173288f8bcfc9d"
+    }
+  },
+  {
+    "reason": "Past the last row, every path returns an empty page.",
+    "evidence": "When skip reaches the total, continuing instead of returning only reads past the end of every source, which returns no rows. merge-page checks pages at and past the end.",
+    "gaps": {
+      "src/server/logs/merge-page.ts#trimPrefix:if-false:da494c3cf473018640532a44": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#trimPrefix:binary-swap:1e589616a2b290bf9e9f27d9": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#trimPrefix:return-undefined:3332d11990ebbcf9cbc9fb5b": "b80371292968dfc8e23dd2d5",
+      "src/server/logs/merge-page.ts#trimPrefix:bool-flip:4eb59eca987d9a2bdbe851ca": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#mergePage:if-false:02c4368fab17c6b7066d3548": "41421ff850d90d7e9e0fef13"
+    }
+  },
+  {
+    "reason": "These only make the seek do more work within the merge-page bound.",
+    "evidence": "Each change counts sources up front, skips an early trim or recount, or advances fewer sources per round. merge-page checked every page and its reads, loaded rows and counts against its bound, and passed with each change.",
+    "gaps": {
+      "src/server/logs/merge-page.ts#mergePage:value-undefined:b5267e12ac37ed04b796475f": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#mergePage:if-false:4d5d0e02142db45e99f04c7f": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#mergePage:if-false:1c6da61020893ee4b8d75e8a": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#mergePage:value-undefined:2e17a1ae03335f7a13497480": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#mergePage:if-true:b5c82e8c449e30de65f6ecaf": "41421ff850d90d7e9e0fef13",
+      "src/server/logs/merge-page.ts#mergePage:binary-swap:33e3eccff36752aeef9f58f2": "41421ff850d90d7e9e0fef13"
+    }
+  },
+  {
+    "reason": "The size estimate only bounds the ranking cache.",
+    "evidence": "bytes is only used as the coordinator's cache weight. A wrong estimate changes when rankings are evicted and computed again, not the rankings.",
+    "gaps": {
+      "src/server/logs/ranked-results.ts#rankedResults:field-drop:4aa53d02510fc408f2969781": "a6fde4f4e6cc4c8d76c6a531",
+      "src/server/logs/ranked-results.ts#rankedResults:value-undefined:d90af92a15685e942aa284bb": "a6fde4f4e6cc4c8d76c6a531",
+      "src/server/logs/ranked-results.ts#rankedResults:arithmetic-swap:e9bca16987ba94c68d400619": "8459a03a571796995a1fbe64"
+    }
+  },
+  {
+    "reason": "These only decompress more blocks.",
+    "evidence": "Without the end block the page decodes every block from the first one it needs, and without the early stop search decodes the remaining blocks, while both still cut their results to the requested rows. compressed-rankings checked pages and searches across block boundaries and passed with each change. The campaign measures the extra work, about 12% more for the searches and under 1% for the page, and compressed-rankings bounds results, not work.",
+    "gaps": {
+      "src/server/logs/ranked-results.ts#page:value-undefined:89470f4c54f3a4cf57d237a5": "26a0c07689e77b660dab5656",
+      "src/server/logs/ranked-results.ts#search:if-false:33fe18d468ca9c877b204363": "26a0c07689e77b660dab5656",
+      "src/server/logs/ranked-results.ts#search:binary-swap:8fd949509a80ec24cf825796": "26a0c07689e77b660dab5656"
     }
   }
 ]

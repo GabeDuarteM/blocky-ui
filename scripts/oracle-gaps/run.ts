@@ -4,21 +4,8 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import oracles from "@tanstack/oracles/package.json";
 import { z } from "zod";
+import { campaignName, campaigns } from "./campaigns";
 import { compareReviews, coverage, digest, identify } from "./review";
-
-const sources = {
-  providers: [
-    "src/server/logs/sql/base-provider.ts",
-    "src/server/logs/csv/provider.ts",
-    "src/server/logs/sqlite/provider.ts",
-    "src/server/logs/mysql/provider.ts",
-    "src/server/logs/aggregation-utils.ts",
-    "src/server/logs/victorialogs/provider.ts",
-    "src/server/logs/postgres/provider.ts",
-    "src/server/logs/coordinator.ts",
-  ],
-  policy: ["scripts/test-policy.ts", "scripts/oracle-gaps/review.ts"],
-} as const;
 
 const text = z.string().trim().min(1);
 const hash = z.string().regex(/^[a-f0-9]{24}$/u);
@@ -33,7 +20,7 @@ function sourceText(path: string) {
   return readFileSync(path, "utf8").replaceAll("\r\n", "\n");
 }
 
-function readBaseline(suite: keyof typeof sources) {
+function readBaseline(suite: keyof typeof campaigns) {
   const file = join(import.meta.dirname, `${suite}.json`);
   const records = z.array(record).parse(JSON.parse(readFileSync(file, "utf8")));
   const reviews = new Map<string, string>();
@@ -119,6 +106,10 @@ const reportSchema = z.object({
           "random-only-kill",
           "agreement-only-kill",
           "unregistered-kill",
+          "framework-error",
+          "timeout",
+          "does-not-apply",
+          "blocked",
         ]),
         class: text.optional(),
         detail: text.optional(),
@@ -143,7 +134,7 @@ function inputHashes(seed: string) {
 
 function checkReport(
   out: string,
-  suite: keyof typeof sources,
+  suite: keyof typeof campaigns,
   baseline: ReturnType<typeof readBaseline>,
 ) {
   const report = reportSchema.parse(
@@ -196,15 +187,12 @@ function checkReport(
 
 const [command, ...args] = process.argv.slice(2);
 if (command === "validate") {
-  readBaseline("providers");
-  readBaseline("policy");
+  for (const suite of campaignName.options) {
+    readBaseline(suite);
+  }
 } else {
-  const suite = z.enum(["providers", "policy"]).parse(command);
+  const suite = campaignName.parse(command);
   const baseline = readBaseline(suite);
-  const defaults =
-    suite === "providers"
-      ? ["--contexts", "9", "--test-timeout", "300000"]
-      : [];
   const index = args.lastIndexOf("--out");
   const out =
     index < 0
@@ -228,9 +216,9 @@ if (command === "validate") {
       "forks",
       "--seed",
       "1",
-      ...defaults,
+      ...campaigns[suite].args,
       "--source",
-      sources[suite].join(","),
+      campaigns[suite].sources.join(","),
       ...args,
     ],
     {

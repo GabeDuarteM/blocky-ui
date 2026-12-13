@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -235,35 +235,6 @@ describe.each([CsvLogProvider, CsvClientLogProvider])(
           await provider.getQueryLogRows({ ...filters, offset: 0, limit: 10 }),
         ).toEqual(expected);
       }
-    });
-
-    it("reflects replacement, truncation and retention deletion of cached files", async () => {
-      const rows = [entry(DAY), entry(2 * DAY)];
-      await save(rows);
-      const provider = new Provider({ directory });
-      expect(await provider.getQueryLogCount({})).toBe(2);
-      const file = join(
-        directory,
-        `${formatDate(new Date(now - DAY))}_ALL.log`,
-      );
-      const replacement = entry(DAY, { questionName: "other-domain.com" });
-      await writeFile(
-        join(directory, "replacement"),
-        `${entryToCsvLine(replacement)}\n`,
-      );
-      await rename(join(directory, "replacement"), file);
-      expect(
-        (await provider.getQueryLogRows({ limit: 1, offset: 0 }))[0],
-      ).toEqual(replacement);
-      await writeFile(file, "");
-      expect(await provider.getQueryLogCount({})).toBe(1);
-      await rm(
-        join(directory, `${formatDate(new Date(now - 2 * DAY))}_ALL.log`),
-      );
-      expect(await provider.getQueryLogs({ limit: 10, offset: 0 })).toEqual({
-        items: [],
-        totalCount: 0,
-      });
     });
 
     it("pages out-of-order records across days and clients without losing timestamp ties", async () => {

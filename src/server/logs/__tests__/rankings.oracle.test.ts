@@ -1,17 +1,18 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import type { LogProvider } from "~/server/logs/types";
+import type { ArbitraryValue } from "~/test/oracles";
+import { observed } from "~/test/oracles";
 import { MINUTE, RANGE_NAMES, RANGES } from "./chart-model";
-import type { ArbitraryValue } from "./log-histories";
+import { kept } from "./filter-model";
 import {
   BEFORE_MIDNIGHT,
   eachProvider,
   finishReads,
   noError,
-  observed,
   PROVIDER_NAMES,
 } from "./oracle-providers";
-import { groups } from "./ranking-model";
+import { groups, inRange, queryTypes } from "./ranking-model";
 import { makeEntry } from "./setup";
 
 const history = fc.record({
@@ -68,10 +69,8 @@ function resolve({ range, rows, ...options }: History) {
 }
 
 function expected(plan: ReturnType<typeof resolve>) {
-  const recent = plan.rows.filter(
-    (row) =>
-      Date.parse(row.requestTs ?? "") >= plan.now - RANGES[plan.range].length &&
-      (row.hostname === null || !plan.excludedHostnames.includes(row.hostname)),
+  const recent = inRange(plan.rows, plan.range, plan.now).filter((row) =>
+    kept(row, plan.excludedHostnames),
   );
   const ranked =
     plan.filter === "blocked"
@@ -82,9 +81,7 @@ function expected(plan: ReturnType<typeof resolve>) {
   return {
     domains: orderedRanking(domains, domains.length),
     clients: orderedRanking(clients, clients.length),
-    types: groups(recent, "questionType").map(
-      ({ name, count, percentage }) => ({ type: name, count, percentage }),
-    ),
+    types: queryTypes(recent),
   };
 }
 

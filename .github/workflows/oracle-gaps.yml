@@ -19,6 +19,8 @@ jobs:
         include:
           - suite: providers
             script: test:oracle-gaps
+          - suite: statistics
+            script: test:oracle-gaps:statistics
           - suite: policy
             script: test:oracle-gaps:policy
     steps:
