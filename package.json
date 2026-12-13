@@ -51,8 +51,8 @@
     "@trpc/server": "11.29.7",
     "@trpc/tanstack-react-query": "11.29.7",
     "class-variance-authority": "0.7.1",
-    "clsx": "2.1.1",
     "cmdk": "1.1.1",
+    "cn": "0.5.2",
     "csv-parse": "7.0.3",
     "date-fns": "4.4.0",
     "drizzle-orm": "0.45.4",
@@ -67,7 +67,6 @@
     "recharts": "3.11.0",
     "sonner": "2.0.8",
     "superjson": "2.2.7",
-    "tailwind-merge": "3.7.1",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
