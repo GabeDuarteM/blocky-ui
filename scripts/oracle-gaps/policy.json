@@ -1,25 +1,16 @@
 [
   {
-    "reason": "The parser defaults to module syntax for these files.",
-    "evidence": "Dropping the explicit source type preserved the Vitest imports in the generated suites.",
+    "reason": "The checker compares statements and ignores the program's source type.",
+    "evidence": "Omitting sourceType changed the program to script mode but produced identical statement trees in all 50 test files, including those with Vitest imports.",
     "gaps": {
-      "scripts/test-policy.ts#statements:field-drop:ec951198aeb3e5e238371d58": "a163103e0a72ff93fabd79dd"
-    }
-  },
-  {
-    "reason": "Boundary punctuation is the same on both sides of the comparison.",
-    "evidence": "In the generated suites the end token is a semicolon. Including the opening brace or omitting the closing brace in both suite headers still distinguished every changed body and suite name.",
-    "gaps": {
-      "scripts/test-policy.ts#collect:binary-swap:e5bb00ab2cf3e683a35b05cc": "8c2093f33b42f41aea2faa47",
-      "scripts/test-policy.ts#collect:binary-swap:44693264d324eecb51779860": "8c2093f33b42f41aea2faa47",
-      "scripts/test-policy.ts#collect:binary-swap:6807b2e09895f7555c576a57": "8c2093f33b42f41aea2faa47"
+      "scripts/test-policy.ts#statements:field-drop:ec951198aeb3e5e238371d58": "3cedcc7b0e0a84ac7bb79eb1"
     }
   },
   {
     "reason": "A parsed expression statement has a first token.",
-    "evidence": "The statement range includes its callee. Removing optional access to the first token did not affect any parsed suite.",
+    "evidence": "All 871 call statements in 50 test files had a token at the statement's starting offset. Direct access returned the same name in the mutation run.",
     "gaps": {
-      "scripts/test-policy.ts#collect:optional-chain:3c58c84b2e21a445d2769e6f": "a163103e0a72ff93fabd79dd"
+      "scripts/test-policy.ts#collect:optional-chain:d8041506393a5e3a200ab123": "3cedcc7b0e0a84ac7bb79eb1"
     }
   }
 ]

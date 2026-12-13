@@ -23,6 +23,7 @@ oracleProperty({
     "scripts/test-policy.ts#firstEdit",
     "scripts/test-policy.ts#statements",
     "scripts/test-policy.ts#callOf",
+    "scripts/test-policy.ts#syntaxKey",
   ],
   law: {
     statement:
@@ -37,6 +38,10 @@ oracleProperty({
     runs: 50,
     bases: 3,
     fixed: [
+      {
+        name: "newline after return detaches the promise",
+        history: { before: [1], after: [1] },
+      },
       {
         name: "delete one case",
         history: { before: [1, 2, 1], after: [1, 1] },
@@ -82,12 +87,16 @@ oracleProperty({
       removeCleanup: false,
       keepCleanup: deletion,
       removeWholeSuite: true,
+      detachPromise: false,
+      wrapPromise: true,
     };
   },
   driver: ({ before, after }, observe) => {
     const imports = "describe, it, expect";
     const original = render(before, `${imports}, vi`, "() =>");
     const updated = render(after, imports, "() =>");
+    const promise = (afterReturn: string, beforeValue = "") =>
+      `it("checks", () => { return${afterReturn}Promise.resolve(${beforeValue}${before.length}n); });`;
     const withCleanup = (text: string) =>
       text.replace("() => {\n", "() => {\nafterEach(cleanup);\n");
     const allowed = (next: string, prior = original) => {
@@ -102,6 +111,8 @@ oracleProperty({
       }
     };
     observe("accepted", {
+      detachPromise: allowed(promise("\n"), promise(" ")),
+      wrapPromise: allowed(promise(" ", "\n"), promise(" ")),
       removeUnusedImport: allowed(updated),
       functionSuite: allowed(
         render(after, imports, "function ()"),
@@ -138,6 +149,8 @@ oracleProperty({
         trace.map((item) => ({
           ...item,
           value: {
+            detachPromise: false,
+            wrapPromise: true,
             removeUnusedImport: true,
             functionSuite: true,
             changeImport: false,

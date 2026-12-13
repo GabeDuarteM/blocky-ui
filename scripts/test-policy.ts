@@ -7,6 +7,20 @@ interface Statement {
   children?: Statement[];
 }
 
+function syntaxKey(statement: object, suiteBody?: object) {
+  return JSON.stringify(statement, (key, value: unknown) => {
+    if (
+      key === "loc" ||
+      key === "range" ||
+      value === suiteBody ||
+      typeof value === "bigint"
+    ) {
+      return;
+    }
+    return value;
+  });
+}
+
 function statements(filePath: string, text: string) {
   const { body, tokens } = parse(text, { filePath, sourceType: "module" });
 
@@ -41,12 +55,10 @@ function statements(filePath: string, text: string) {
         continue;
       }
 
-      const [start, end] = statement.range;
-      const words = tokens.filter(
-        (token) => token.range[0] >= start && token.range[1] <= end,
-      );
       const call = callOf(statement);
-      const name = call && words[0]?.value;
+      const name =
+        call &&
+        tokens.find((token) => token.range[0] === statement.range[0])?.value;
       const callback = call?.arguments[1];
       if (
         name === "describe" &&
@@ -55,13 +67,9 @@ function statements(filePath: string, text: string) {
         callback.body.type === "BlockStatement"
       ) {
         const block = callback.body;
-        const header = words.filter(
-          (token) =>
-            token.range[0] < block.range[0] || token.range[0] >= block.range[1],
-        );
         result.push({
           line,
-          key: JSON.stringify(header.map((token) => token.value)),
+          key: syntaxKey(statement, block),
           children: collect(block.body),
           removable: true,
         });
@@ -69,7 +77,7 @@ function statements(filePath: string, text: string) {
       }
       result.push({
         line,
-        key: JSON.stringify(words.map((token) => token.value)),
+        key: syntaxKey(statement),
         removable: name === "it" || name === "test" || name === "describe",
       });
     }
