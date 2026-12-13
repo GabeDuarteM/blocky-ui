@@ -1,0 +1,25 @@
+[
+  {
+    "reason": "The parser defaults to module syntax for these files.",
+    "evidence": "Dropping the explicit source type preserved the Vitest imports in the generated suites.",
+    "gaps": {
+      "scripts/test-policy.ts#statements:field-drop:ec951198aeb3e5e238371d58": "a163103e0a72ff93fabd79dd"
+    }
+  },
+  {
+    "reason": "Boundary punctuation is the same on both sides of the comparison.",
+    "evidence": "In the generated suites the end token is a semicolon. Including the opening brace or omitting the closing brace in both suite headers still distinguished every changed body and suite name.",
+    "gaps": {
+      "scripts/test-policy.ts#collect:binary-swap:e5bb00ab2cf3e683a35b05cc": "8c2093f33b42f41aea2faa47",
+      "scripts/test-policy.ts#collect:binary-swap:44693264d324eecb51779860": "8c2093f33b42f41aea2faa47",
+      "scripts/test-policy.ts#collect:binary-swap:6807b2e09895f7555c576a57": "8c2093f33b42f41aea2faa47"
+    }
+  },
+  {
+    "reason": "A parsed expression statement has a first token.",
+    "evidence": "The statement range includes its callee. Removing optional access to the first token did not affect any parsed suite.",
+    "gaps": {
+      "scripts/test-policy.ts#collect:optional-chain:3c58c84b2e21a445d2769e6f": "a163103e0a72ff93fabd79dd"
+    }
+  }
+]

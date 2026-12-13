@@ -17,8 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup-project
       - run: bun run verify
+        env:
+          TEST_POLICY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
 
   e2e:
     name: E2E

@@ -57,15 +57,41 @@ git checkout -b my-change
 bun run verify
 ```
 
-This runs linting, formatting checks, and type checking in one command.
+This runs linting, the test policy check, formatting checks, type checking, and checks for unused or duplicate code.
 
 4. If your changes affect the query log providers (`src/server/logs/`), also run the integration tests:
 
 ```bash
-bun run test
+bun run test src/server/logs
 ```
 
 Integration tests use testcontainers and require Docker or Podman to be running.
+
+### Oracle-first testing
+
+Every fix or feature should extend an existing oracle or add one with `oracleProperty` from `@tanstack/oracles` in an `*.oracle.test.ts` or `*.oracle.test.tsx` file. Leave standalone unit tests unchanged. Remove a test only after showing the oracle catches the same failure.
+
+Start with a behavioral law and a simple, independent model. For example, the ranking model groups raw rows by displayed name and counts blocked requests. The driver asks real providers for their results. For stateful behavior, generate operation sequences and compare the results after every operation.
+
+Keep the exact regression as a named `histories.fixed` case alongside generated variations. Use constructed histories to reach important states reliably and calibrations to check that the oracle rejects incorrect observations. Replay the case against the old implementation or an equivalent mutation and include the result in your PR. Preserve real-provider and Playwright tests, sharing the model where practical.
+
+- `bun run lint:oracles` runs TanStack's ESLint rules and checks conventional tests against the merge base with `origin/main`, including untracked files. Set `TEST_POLICY_BASE` to use another base. CI supplies the PR base or the previous push revision. Playwright specs in `e2e/` run separately. Biome still handles general linting and formatting.
+- `bun run test:oracles` runs the regular oracles, including all six query log providers. They also run with `bun run test` in CI. Use the seed and replay command printed on failure.
+- `bun run test:oracle-gaps` checks the log providers and coordinator against temporary code mutations. `bun run test:oracle-gaps:policy` checks the test policy and gap comparison without starting databases. Run these separately from regular CI.
+
+### Reviewing mutation gaps
+
+Both campaigns select production files in [the runner](scripts/oracle-gaps/run.ts). Add new targets there when extending a campaign. Keep this list independent of the oracles' `owns` entries so dropping an owner stays visible.
+
+Start with the comparison at the end of the run. The runner writes `reviews.json` alongside TanStack's `summary.md` and `results.json` and exits nonzero when something needs attention. Use `--out <directory>` to save a run outside the checkout.
+
+- **Coverage losses** (`regressed`, `lostOwnership`, `missing`) mean a previously caught mutation escaped, an owner disappeared, or a mutation key vanished. Restore lost coverage. If a refactor changed the keys, verify that the replacement still catches the defect before retiring the old keys. A new catch elsewhere cannot compensate for a loss.
+- **New or changed gaps** (`added`, `changed`) need investigation. Find the mutation in the report and reproduce it. Fix the bug or strengthen the oracle. If the gap remains, record the reason and evidence in [providers.json](scripts/oracle-gaps/providers.json) or [policy.json](scripts/oracle-gaps/policy.json). Copy only the matching key and value into the record's `gaps` object. Remove resolved entries and empty groups after confirming the fix.
+- **Unchanged gaps** (`reviewed`) keep their evidence. For `changedOracles`, review the diff of each listed oracle once for changes to its laws or expectations. A shared helper edit alone does not reopen reviews. Revisit affected evidence if the helper changes what a law means. The checker compares the mutation key, outcome, diagnostic, production file, owner paths, seed and framework version.
+
+Use `--only <id>` or `--gaps-of <directory>` for targeted reruns. Only a full run can confirm missing keys or produce a candidate coverage snapshot. Compare the output's `<suite>.coverage.json` with the copy in `scripts/oracle-gaps/`. Check the newly caught mutations, any removed keys and the oracle changes before replacing the snapshot. Run the full command again to confirm the comparison is clean.
+
+If a review relies on an existing integration test, include a `witness` with its `file` and `hash`. Omit the hash initially and run `bun run lint:oracles` to print the current value. Verify that the test still catches the mutation before updating it. `bun run verify` checks the records and witnesses without running mutation campaigns.
 
 ### End-to-end tests
 
