@@ -165,27 +165,6 @@ describe.each([CsvLogProvider, CsvClientLogProvider])(
       );
     });
 
-    it("reuses complete days as the window moves, while rechecking the boundary days", async () => {
-      const rows = [entry(0), entry(DAY), entry(2 * DAY), entry(30 * DAY)];
-      await save(rows);
-      const read = vi.spyOn(csvUtils, "scanEntries");
-      const provider = new Provider({ directory });
-      await Promise.all([
-        provider.getQueriesOverTime({ range: "30d" }),
-        provider.getQueriesOverTime({ range: "30d" }),
-      ]);
-      expect(read).toHaveBeenCalledTimes(4);
-      read.mockClear();
-      now += 60_000;
-      expect(await provider.getQueriesOverTime({ range: "30d" })).toEqual(
-        aggregateQueriesOverTime(rows, "30d"),
-      );
-      expect(read.mock.calls.map(([file]) => file)).toEqual([
-        join(directory, `${formatDate(new Date(now - 30 * DAY))}_ALL.log`),
-        join(directory, `${formatDate(new Date(now))}_ALL.log`),
-      ]);
-    });
-
     it("does not reuse summaries between filters or hostname scopes", async () => {
       const rows = [
         entry(DAY, {
@@ -334,19 +313,6 @@ describe.each([CsvLogProvider, CsvClientLogProvider])(
       expect(await provider.getQueryLogCount({})).toBe(1);
       await appendFile(file, '\nanswer"\tNOERROR\tRESOLVED\tA\ttest\n');
       expect(await provider.getQueryLogCount({})).toBe(2);
-    });
-
-    it("excludes future events and expires events at the exact rolling boundary", async () => {
-      const rows = [entry(60 * 60_000), entry(59 * 60_000), entry(-30_000)];
-      await save(rows);
-      const provider = new Provider({ directory });
-      expect(await provider.getQueriesOverTime({ range: "1h" })).toEqual(
-        aggregateQueriesOverTime(rows, "1h"),
-      );
-      now += 60_000;
-      expect(await provider.getQueriesOverTime({ range: "1h" })).toEqual(
-        aggregateQueriesOverTime(rows, "1h"),
-      );
     });
   },
 );

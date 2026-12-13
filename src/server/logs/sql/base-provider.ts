@@ -15,7 +15,10 @@ import {
   sql,
 } from "drizzle-orm";
 import type { TimeRange } from "~/lib/constants";
-import { getTimeRangeConfig } from "~/server/logs/aggregation-utils";
+import {
+  fillQueriesOverTime,
+  getTimeRangeConfig,
+} from "~/server/logs/aggregation-utils";
 import { readQueryLogPage } from "~/server/logs/query-page";
 import type {
   LogEntry,
@@ -26,8 +29,7 @@ import type {
   QueryLogsOptions,
   QueryLogsResult,
   QueryTypeEntry,
-  TopClientEntry,
-  TopDomainEntry,
+  RankingOptions,
 } from "~/server/logs/types";
 
 /**
@@ -60,11 +62,6 @@ interface SqlQuery extends PromiseLike<Record<string, unknown>[]> {
 
 type SqlFilter = ReturnType<typeof eq>;
 
-interface GroupedTotalsRow {
-  totalCount: number;
-  totalQueriesCount: number;
-}
-
 export interface BaseSqlLogProviderConfig {
   columns: LogEntriesColumns;
   select: (
@@ -73,15 +70,14 @@ export interface BaseSqlLogProviderConfig {
   ) => SqlQuery;
 }
 
+export const nonAscii = /[^\p{ASCII}]/u;
 const likeWildcards = /[!%_]/gu;
 
 // MySQL and Postgres treat backslash as LIKE's default escape while SQLite has
-// none, so an explicit ESCAPE with a character no dialect quotes specially keeps
-// the pattern literal everywhere.
-export function containsIgnoringCase(column: Column, text: string): SQL {
-  const pattern = `%${text.replace(likeWildcards, "!$&")}%`;
-  return sql`LOWER(${column}) LIKE LOWER(${pattern}) ESCAPE '!'`;
-}
+// none, so an explicit ESCAPE '!' with a character no dialect quotes specially
+// keeps the pattern literal everywhere.
+export const containsPattern = (text: string) =>
+  `%${text.replace(likeWildcards, "!$&")}%`;
 
 function getUtcDateParts(date: Date) {
   return {
@@ -141,12 +137,7 @@ export abstract class BaseSqlLogProvider implements LogProvider {
     return column;
   }
 
-  private buildRangeFilters(
-    options: LogScope & {
-      range: TimeRange;
-      filter: "all" | "blocked";
-    },
-  ): SqlFilter[] {
+  private buildRangeFilters(options: RankingOptions): SqlFilter[] {
     const { startTime } = getTimeRangeConfig(options.range);
     const filters: SqlFilter[] = [
       ...this.scopeFilters(options),
@@ -160,42 +151,29 @@ export abstract class BaseSqlLogProvider implements LogProvider {
     return filters;
   }
 
-  private async getGroupedTotals(options: {
-    filters: SqlFilter[];
-    groupColumn: Column;
-  }): Promise<{ totalCount: number; totalQueriesCount: number }> {
-    const result = await this.select({
-      totalCount: sql<number>`count(distinct coalesce(${options.groupColumn}, '__null__'))`,
-      totalQueriesCount: sql<number>`count(*)`,
-    }).where(and(...options.filters));
-
-    return {
-      totalCount: Number(result[0]?.totalCount ?? 0),
-      totalQueriesCount: Number(result[0]?.totalQueriesCount ?? 0),
-    };
-  }
-
-  private resolveGroupedTotals(options: {
-    row: Record<string, unknown> | undefined;
-    offset: number;
-    filters: SqlFilter[];
-    groupColumn: Column;
-  }): Promise<GroupedTotalsRow> {
-    if (!options.row && options.offset > 0) {
-      return this.getGroupedTotals({
-        filters: options.filters,
-        groupColumn: options.groupColumn,
-      });
-    }
-
-    return Promise.resolve({
-      totalCount: Number(options.row?.totalCount ?? 0),
-      totalQueriesCount: Number(options.row?.totalQueriesCount ?? 0),
-    });
+  private async countGroups(column: Column, filters: SqlFilter[]) {
+    // COUNT(DISTINCT ...) omits the null group that GROUP BY includes.
+    const [row] = await this.select({
+      total: sql<number>`count(distinct ${column}) + case when count(*) > count(${column}) then 1 else 0 end`,
+    }).where(and(...filters));
+    return Number(row?.total ?? 0);
   }
 
   protected hostnameExpression(): SQL {
     return sql`${this.columns.hostname}`;
+  }
+
+  // biome-ignore lint/style/useThisInClassMethods: Default hook that subclasses override.
+  protected lowercaseFilterText(text: Column | string): SQL {
+    return sql`LOWER(${text})`;
+  }
+
+  protected containsIgnoringCase(column: Column, text: string): SQL {
+    return sql`${this.lowercaseFilterText(column)} LIKE ${this.lowercaseFilterText(containsPattern(text))} ESCAPE '!'`;
+  }
+
+  protected equalsIgnoringCase(column: Column, text: string): SQL {
+    return sql`${this.lowercaseFilterText(column)} = ${this.lowercaseFilterText(text)}`;
   }
 
   private scopeFilters(scope: LogScope): SQL[] {
@@ -211,7 +189,7 @@ export abstract class BaseSqlLogProvider implements LogProvider {
 
   protected clientFilter(client: string): Promise<SQL> {
     return Promise.resolve(
-      containsIgnoringCase(this.columns.clientName, client),
+      this.containsIgnoringCase(this.columns.clientName, client),
     );
   }
 
@@ -232,13 +210,13 @@ export abstract class BaseSqlLogProvider implements LogProvider {
 
     if (options.search) {
       filters.push(
-        containsIgnoringCase(this.columns.questionName, options.search),
+        this.containsIgnoringCase(this.columns.questionName, options.search),
       );
     }
 
     if (options.domain) {
       filters.push(
-        sql`LOWER(${this.columns.questionName}) = LOWER(${options.domain})`,
+        this.equalsIgnoringCase(this.columns.questionName, options.domain),
       );
     }
 
@@ -381,7 +359,8 @@ export abstract class BaseSqlLogProvider implements LogProvider {
       client?: string;
     },
   ): Promise<QueriesOverTimeEntry[]> {
-    const { startTime, interval } = getTimeRangeConfig(options.range);
+    const now = Date.now();
+    const { startTime } = getTimeRangeConfig(options.range, now);
     const bucketExpr = this.getBucketExpression(options.range);
 
     const filters = [
@@ -391,13 +370,13 @@ export abstract class BaseSqlLogProvider implements LogProvider {
 
     if (options.domain) {
       filters.push(
-        sql`LOWER(${this.columns.questionName}) LIKE LOWER(${`%${options.domain}%`})`,
+        this.containsIgnoringCase(this.columns.questionName, options.domain),
       );
     }
 
     if (options.client) {
       filters.push(
-        sql`LOWER(${this.columns.clientName}) LIKE LOWER(${`%${options.client}%`})`,
+        this.containsIgnoringCase(this.columns.clientName, options.client),
       );
     }
 
@@ -408,111 +387,89 @@ export abstract class BaseSqlLogProvider implements LogProvider {
       cached: sql<number>`sum(case when ${this.columns.responseType} = 'CACHED' then 1 else 0 end)`,
     })
       .where(and(...filters))
-      .groupBy(sql`${bucketExpr}`)
-      .orderBy(sql`${bucketExpr}`);
+      .groupBy(bucketExpr);
 
-    return fillTimeBuckets(result, startTime, interval, options.range);
+    return fillQueriesOverTime(
+      result.map((row) => [
+        parseBucket(row.timeBucket),
+        {
+          total: Number(row.total),
+          blocked: Number(row.blocked),
+          cached: Number(row.cached),
+        },
+      ]),
+      options.range,
+      now,
+    );
   }
 
-  async getTopDomains(
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
-  ): Promise<{ items: TopDomainEntry[]; totalCount: number }> {
+  private async ranking<T>(
+    column: Column,
+    options: RankingOptions,
+    entry: (name: string, count: number) => T,
+    indexHints?: { useIndex: string[] },
+  ) {
     const filters = this.buildRangeFilters(options);
-
-    const query = this.select({
-      domain: this.columns.questionName,
-      count: sql<number>`count(*)`,
-      blocked: sql<number>`sum(case when ${this.columns.responseType} = 'BLOCKED' then 1 else 0 end)`,
-      totalCount: sql<number>`count(*) over ()`,
-      totalQueriesCount: sql<number>`sum(count(*)) over ()`,
-    })
-      .where(and(...filters))
-      .groupBy(sql`${this.columns.questionName}`)
-      .orderBy(
-        desc(sql`count(*)`),
-        asc(this.getTextSortExpression(this.columns.questionName)),
-        asc(this.columns.questionName),
-      );
-    const result = await (options.limit === undefined
-      ? query
-      : query.limit(options.limit).offset(options.offset));
-
-    const { totalQueriesCount, totalCount } = await this.resolveGroupedTotals({
-      row: result[0],
-      offset: options.offset,
-      filters,
-      groupColumn: this.columns.questionName,
-    });
-
-    return {
-      items: result.map((row) => ({
-        domain: typeof row.domain === "string" ? row.domain : "unknown",
-        count: Number(row.count),
-        blocked: Number(row.blocked),
-        percentage:
-          totalQueriesCount > 0
-            ? (Number(row.count) / totalQueriesCount) * 100
-            : 0,
-      })),
-      totalCount,
-    };
-  }
-
-  async getTopClients(
-    options: LogScope & {
-      range: TimeRange;
-      limit?: number;
-      offset: number;
-      filter: "all" | "blocked";
-    },
-  ): Promise<{ items: TopClientEntry[]; totalCount: number }> {
-    const filters = this.buildRangeFilters(options);
-
     const query = this.select(
       {
-        client: this.columns.clientName,
-        total: sql<number>`count(*)`,
+        name: column,
+        count: sql<number>`count(*)`,
         blocked: sql<number>`sum(case when ${this.columns.responseType} = 'BLOCKED' then 1 else 0 end)`,
         totalCount: sql<number>`count(*) over ()`,
         totalQueriesCount: sql<number>`sum(count(*)) over ()`,
       },
-      this.getClientRankingIndexHints(options.range, options.filter),
+      indexHints,
     )
       .where(and(...filters))
-      .groupBy(sql`${this.columns.clientName}`)
+      .groupBy(sql`${column}`)
       .orderBy(
         desc(sql`count(*)`),
-        asc(this.getTextSortExpression(this.columns.clientName)),
-        asc(this.columns.clientName),
+        asc(this.getTextSortExpression(column)),
+        asc(column),
       );
-    const result = await (options.limit === undefined
+    const rows = await (options.limit === undefined
       ? query
       : query.limit(options.limit).offset(options.offset));
 
-    const { totalQueriesCount, totalCount } = await this.resolveGroupedTotals({
-      row: result[0],
-      offset: options.offset,
-      filters,
-      groupColumn: this.columns.clientName,
-    });
+    const [first] = rows;
+    if (!first) {
+      return {
+        items: [],
+        totalCount:
+          options.offset > 0 ? await this.countGroups(column, filters) : 0,
+      };
+    }
 
+    const total = Number(first.totalQueriesCount);
     return {
-      items: result.map((row) => ({
-        client: typeof row.client === "string" ? row.client : "unknown",
-        total: Number(row.total),
-        blocked: Number(row.blocked),
-        percentage:
-          totalQueriesCount > 0
-            ? (Number(row.total) / totalQueriesCount) * 100
-            : 0,
-      })),
-      totalCount,
+      totalCount: Number(first.totalCount),
+      items: rows.map((row) => {
+        const name = typeof row.name === "string" ? row.name : "unknown";
+        const count = Number(row.count);
+        return {
+          ...entry(name, count),
+          blocked: Number(row.blocked),
+          percentage: (count / total) * 100,
+        };
+      }),
     };
+  }
+
+  getTopDomains(options: RankingOptions) {
+    return this.ranking(
+      this.columns.questionName,
+      options,
+      (domain, count) => ({ domain, count }),
+    );
+  }
+
+  getTopClients(options: RankingOptions) {
+    return this.ranking(
+      this.columns.clientName,
+      options,
+      (client, total) => ({ client, total }),
+      this.getClientRankingIndexHints(options.range, options.filter),
+    );
   }
 
   async getQueryTypesBreakdown(
@@ -556,66 +513,9 @@ export abstract class BaseSqlLogProvider implements LogProvider {
   }
 }
 
-/**
- * Fills in missing time buckets with zero values.
- */
-function fillTimeBuckets(
-  data: Record<string, unknown>[],
-  startTime: Date,
-  interval: number,
-  range: TimeRange,
-): QueriesOverTimeEntry[] {
-  const dataMap = new Map(data.map((d) => [d.timeBucket, d]));
-  const results: QueriesOverTimeEntry[] = [];
-  const now = Date.now();
-  let current = Math.floor(startTime.getTime() / interval) * interval;
-
-  while (current <= now) {
-    const date = new Date(current);
-    const key = formatDateForRange(date, range);
-
-    const entry = dataMap.get(key);
-    results.push({
-      time: date.toISOString(),
-      total: Number(entry?.total ?? 0),
-      blocked: Number(entry?.blocked ?? 0),
-      cached: Number(entry?.cached ?? 0),
-    });
-
-    current += interval;
-  }
-
-  return results;
-}
-
-/**
- * Formats a date to match the SQL bucket expression output.
- */
-function formatDateForRange(date: Date, range: TimeRange): string {
-  const { year, month, day, hours } = getUtcDateParts(date);
-
-  switch (range) {
-    case "1h": {
-      const minutes = String(Math.floor(date.getUTCMinutes() / 5) * 5).padStart(
-        2,
-        "0",
-      );
-      return `${year}-${month}-${day} ${hours}:${minutes}`;
-    }
-    case "24h":
-      return `${year}-${month}-${day} ${hours}:00`;
-    case "7d": {
-      const flooredHours = String(
-        Math.floor(date.getUTCHours() / 6) * 6,
-      ).padStart(2, "0");
-      return `${year}-${month}-${day} ${flooredHours}:00`;
-    }
-    case "30d":
-      return `${year}-${month}-${day}`;
-
-    default:
-      throw new Error(`Unexpected value: ${range satisfies never}`);
-  }
+function parseBucket(bucket: unknown) {
+  const [date, time = "00:00"] = String(bucket).split(" ");
+  return Date.parse(`${date}T${time}Z`);
 }
 
 /**

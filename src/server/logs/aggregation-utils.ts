@@ -43,15 +43,32 @@ export function getTimeRangeConfig(
   }
 }
 
-export function aggregateQueriesOverTime(
-  entries: LogEntry[],
+export interface Counts {
+  total: number;
+  blocked: number;
+  cached: number;
+}
+
+export function addCounts(target: Counts, value: Counts) {
+  target.total += value.total;
+  target.blocked += value.blocked;
+  target.cached += value.cached;
+}
+
+// A fast Blocky clock can put queries beyond the chart. Count them in the latest bucket.
+export function fillQueriesOverTime(
+  counts: Iterable<readonly [time: number, counts: Counts]>,
   range: TimeRange,
-  now = Date.now(),
+  now: number,
 ): QueriesOverTimeEntry[] {
   const { startTime, interval } = getTimeRangeConfig(range, now);
+  const bucketOf = (time: number) => Math.floor(time / interval) * interval;
   const buckets = new Map<number, QueriesOverTimeEntry>();
-  const firstBucket = Math.floor(startTime.getTime() / interval) * interval;
-  for (let time = firstBucket; time <= now; time += interval) {
+  for (
+    let time = bucketOf(startTime.getTime());
+    time <= now;
+    time += interval
+  ) {
     buckets.set(time, {
       time: new Date(time).toISOString(),
       total: 0,
@@ -59,23 +76,37 @@ export function aggregateQueriesOverTime(
       cached: 0,
     });
   }
-  for (const entry of entries) {
-    const time = new Date(entry.requestTs ?? 0).getTime();
-    if (time < startTime.getTime() || time > now) {
-      continue;
-    }
-    const bucket = buckets.get(Math.floor(time / interval) * interval);
+  for (const [time, value] of counts) {
+    const bucket = buckets.get(bucketOf(Math.min(time, now)));
     if (bucket) {
-      bucket.total += 1;
-      if (entry.responseType === "BLOCKED") {
-        bucket.blocked += 1;
-      }
-      if (entry.responseType === "CACHED") {
-        bucket.cached += 1;
-      }
+      addCounts(bucket, value);
     }
   }
   return [...buckets.values()];
+}
+
+export function aggregateQueriesOverTime(
+  entries: LogEntry[],
+  range: TimeRange,
+  now = Date.now(),
+): QueriesOverTimeEntry[] {
+  const since = getTimeRangeConfig(range, now).startTime.getTime();
+  function* counts(): Generator<[number, Counts]> {
+    for (const entry of entries) {
+      const time = Date.parse(entry.requestTs ?? "");
+      if (time >= since) {
+        yield [
+          time,
+          {
+            total: 1,
+            blocked: entry.responseType === "BLOCKED" ? 1 : 0,
+            cached: entry.responseType === "CACHED" ? 1 : 0,
+          },
+        ];
+      }
+    }
+  }
+  return fillQueriesOverTime(counts(), range, now);
 }
 
 export function aggregateTopDomains(

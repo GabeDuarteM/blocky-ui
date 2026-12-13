@@ -35,7 +35,6 @@ export async function listCsvFiles(
   directory: string,
   perClient: boolean,
   since = Number.NEGATIVE_INFINITY,
-  until = Number.POSITIVE_INFINITY,
 ) {
   const names = await readdir(directory);
   const candidates = names.flatMap((name) => {
@@ -43,7 +42,7 @@ export async function listCsvFiles(
     if (
       !name.endsWith(".log") ||
       (perClient && !day) ||
-      (day && (day.end <= since || day.start > until))
+      (day && day.end <= since)
     ) {
       return [];
     }
