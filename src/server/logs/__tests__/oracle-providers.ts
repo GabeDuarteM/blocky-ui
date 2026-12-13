@@ -135,13 +135,25 @@ export async function mysqlWithRows(rows: LogEntry[]) {
   return provider;
 }
 
+// A rejected read must not leave other reads running against the next history.
+export async function finishReads<const T extends readonly unknown[]>(
+  tasks: T,
+) {
+  try {
+    return await Promise.all(tasks);
+  } catch (error) {
+    await Promise.allSettled(tasks);
+    throw error;
+  }
+}
+
 async function mapProviders<T>(
   plan: Dataset,
   read: (provider: LogProvider, name: ProviderName) => Promise<T>,
 ) {
   const clock = vi.spyOn(Date, "now").mockReturnValue(plan.now);
   try {
-    return await Promise.all(
+    return await finishReads(
       PROVIDER_NAMES.map(async (name) => {
         const { provider, directory }: Fixture = await providers.fixtures[name](
           plan.rows,

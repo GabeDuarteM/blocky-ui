@@ -41,6 +41,7 @@ const text = (maxLength: number) =>
   fc.string({ unit: fc.constantFrom(...LETTERS), minLength: 1, maxLength });
 
 const rowArbitrary = fc.record({
+  clientIp: fc.constantFrom("10.0.0.1", "10.0.0.2", "10.0.0.3"),
   questionName: fc.option(text(4), { nil: null }),
   clientName: fc.option(text(3), { nil: null }),
   hostname: fc.option(fc.constantFrom(...HOSTNAMES), { nil: null }),
@@ -109,7 +110,6 @@ type Whole = ArbitraryValue<typeof wholeArbitrary>;
 
 export interface PlanRow extends Omit<GeneratedRow, "ageIndex"> {
   id: number;
-  clientIp: string;
   requestTs: string;
 }
 
@@ -167,7 +167,6 @@ export function resolve(history: History): Plan {
     rows: history.rows.map(({ ageIndex, ...row }, id) => ({
       ...row,
       id: id + 1,
-      clientIp: `10.0.0.${id}`,
       requestTs: new Date(
         now - (history.agesMs[ageIndex % history.agesMs.length] ?? 0),
       ).toISOString(),
@@ -206,6 +205,7 @@ export const kept = (row: PlanRow, excludedHostnames: string[] | undefined) =>
   row.hostname === null || !(excludedHostnames ?? []).includes(row.hostname);
 
 export const BASE_ROW: GeneratedRow = {
+  clientIp: "10.0.0.1",
   questionName: "a",
   clientName: null,
   hostname: null,

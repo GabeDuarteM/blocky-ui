@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { vi } from "vitest";
@@ -24,6 +25,7 @@ import type { ProviderName } from "./oracle-providers";
 import {
   BASE_NOW,
   eachProvider,
+  finishReads,
   isRecord,
   mysqlWithRows,
   noError,
@@ -103,16 +105,45 @@ function expectedLogs(plan: Plan) {
     snapshot: plan.rows.length,
     snapshotIds: matching
       .filter((row) => row.id <= Math.floor(plan.rows.length / 2))
-      .map((row) => row.id)
-      .sort((a, b) => a - b),
+      .sort((a, b) => newestFirst(a, b) || b.id - a.id)
+      .map((row) => row.id),
     since: boundaries(plan).map(
       (time) =>
         matching.filter((row) => Date.parse(row.requestTs) >= time).length,
     ),
     pageStamps: page.map((row) => row.requestTs),
-    rows: new Map(matching.map((row) => [row.clientIp, row])),
-    ids: matching.map((row) => row.clientIp).sort(),
+    rows: matching,
   };
+}
+
+function checkRows(
+  name: ProviderName,
+  kind: "page" | "walk",
+  actual: unknown,
+  expected: PlanRow[],
+) {
+  const key = `${name}:${kind}`;
+  const law = `query-log-${kind}`;
+  const remaining = expected.map((row) => shown(row, name));
+  if (!Array.isArray(actual)) {
+    return differs(key, law, actual, remaining);
+  }
+  for (const row of actual) {
+    const index = remaining.findIndex((entry) => isDeepStrictEqual(entry, row));
+    if (index < 0) {
+      return differs(
+        key,
+        law,
+        row,
+        remaining,
+        "unexpected, changed or repeated row",
+      );
+    }
+    remaining.splice(index, 1);
+  }
+  if (kind === "walk" && remaining.length > 0) {
+    return differs(key, law, [], remaining, "the walk skipped rows");
+  }
 }
 
 const project = (entry: LogEntry) => ({
@@ -294,6 +325,30 @@ const logHistories = {
   fixedSeeds: [1],
   bases: 2,
   fixed: [
+    {
+      name: "one client makes multiple queries across pages",
+      history: {
+        ...BASE_HISTORY,
+        agesMs: [0, 1000],
+        rows: ["a.a", "b.a", "a.b", "b.b"].map((questionName, ageIndex) => ({
+          ...BASE_ROW,
+          questionName,
+          ageIndex,
+        })),
+        limit: 3,
+      },
+    },
+    {
+      name: "snapshot timestamps run opposite to insertion order",
+      history: {
+        ...BASE_HISTORY,
+        agesMs: [0, 1000, 2000, 3000],
+        rows: Array.from({ length: 8 }, (_, index) => ({
+          ...BASE_ROW,
+          ageIndex: index % 4,
+        })),
+      },
+    },
     { name: "ASCII filters match the Kelvin sign", history: kelvinHistory },
     {
       name: "exact domain with a pre-existing SQLite lower index",
@@ -379,7 +434,7 @@ oracleProperty({
       "Pages return matching rows newest first with their original fields and the full count. Timestamp and snapshot bounds include rows exactly on the boundary.",
     authority: LOG_AUTHORITY,
     limits:
-      "The order of rows that share a timestamp is free. Log sets stay below the 65,536 rows where MySQL switches to its recent-window search. CSV and VictoriaLogs rows carry no effectiveTldp. Empty names, tabs and newlines are not generated.",
+      "Timestamp ties are free except in MySQL snapshots, where higher IDs come first. Log sets stay below the 65,536 rows where MySQL switches to its recent-window search. CSV and VictoriaLogs rows carry no effectiveTldp. Empty names, tabs and newlines are not generated.",
   },
   histories: logHistories,
   resolve,
@@ -402,7 +457,7 @@ oracleProperty({
       if (countSince) {
         record(
           "since",
-          await Promise.all(
+          await finishReads(
             boundaries(plan).map((time) =>
               countSince(plan.filters, new Date(time)),
             ),
@@ -428,15 +483,9 @@ oracleProperty({
           "slice",
           slice.map((row) => row.id),
         );
-        record(
-          "sliceExpected",
-          frozen.items.slice(2, 7).map((row) => row.id),
-        );
         record("frozen", {
           count: frozen.totalCount,
-          ids: frozen.items
-            .map((row) => row.id)
-            .sort((a, b) => (a ?? 0) - (b ?? 0)),
+          ids: frozen.items.map((row) => row.id),
         });
       }
     }),
@@ -458,7 +507,7 @@ oracleProperty({
         "mysql:slice",
         law,
         observed(observations, "mysql:slice"),
-        observed(observations, "mysql:sliceExpected"),
+        expected.snapshotIds.slice(2, 7),
       );
     if (failure) {
       return failure;
@@ -466,7 +515,6 @@ oracleProperty({
     for (const name of PROVIDER_NAMES) {
       const page = observed(observations, `${name}:page`);
       const rows = Array.isArray(page) ? page : [];
-      const ids = rows.map((row) => (isRecord(row) ? row.clientIp : undefined));
       const verdict =
         differs(
           `${name}:unscoped`,
@@ -493,26 +541,7 @@ oracleProperty({
           expected.pageStamps,
           "the page holds the wrong timestamps, or the wrong number of rows",
         ) ??
-        differs(
-          `${name}:page`,
-          law,
-          new Set(ids).size,
-          ids.length,
-          "the page repeats a row",
-        ) ??
-        differs(
-          `${name}:page`,
-          law,
-          rows,
-          ids.map((id) => {
-            const row =
-              typeof id === "string" ? expected.rows.get(id) : undefined;
-            return row
-              ? shown(row, name)
-              : "a row that does not match the filters";
-          }),
-          "the page holds a row that does not match the filters, or changed it",
-        );
+        checkRows(name, "page", page, expected.rows);
       if (verdict) {
         return verdict;
       }
@@ -520,6 +549,15 @@ oracleProperty({
     return pass;
   },
   calibrations: [
+    {
+      name: "snapshot page ordered by ID instead of timestamp",
+      law: "query-log-page",
+      history: { fixed: "snapshot timestamps run opposite to insertion order" },
+      corrupt: (trace) =>
+        trace.map((item) =>
+          item.checkpoint === "mysql:slice" ? { ...item, value: [2, 1] } : item,
+        ),
+    },
     {
       name: "a page that drops its last row",
       law: "query-log-page",
@@ -558,12 +596,12 @@ oracleProperty({
   },
   histories: logHistories,
   resolve,
-  model: (plan) => expectedLogs(plan).ids,
+  model: matchingRows,
   reached: (plan) => logStates(plan),
   driver: (plan, observe) =>
     eachProvider(plan, observe, async (provider, record) => {
       const limit = Math.max(1, plan.limit);
-      const ids: (string | null)[] = [];
+      const rows: LogEntry[] = [];
       const count = plan.rows.length;
       for (let offset = 0; offset <= count; offset += limit) {
         // biome-ignore lint/performance/noAwaitInLoops: Pages are read in order, like the table does.
@@ -572,27 +610,23 @@ oracleProperty({
           offset,
           limit,
         });
-        ids.push(...page.map((entry) => entry.clientIp));
+        rows.push(...page);
         if (page.length < limit) {
           break;
         }
       }
-      record(
-        "walk",
-        ids.sort((a, b) => (a ?? "").localeCompare(b ?? "")),
-      );
+      record("walk", rows.map(project));
     }),
   check: (_plan, observations, expected) => {
     const law = "query-log-walk";
     return (
       noError(observations, law) ??
       PROVIDER_NAMES.map((name) =>
-        differs(
-          `${name}:walk`,
-          law,
+        checkRows(
+          name,
+          "walk",
           observed(observations, `${name}:walk`),
           expected,
-          "the walk repeated or skipped a row",
         ),
       ).find((v) => v !== undefined) ??
       pass
@@ -600,9 +634,9 @@ oracleProperty({
   },
   calibrations: [
     {
-      name: "a walk that repeats a row",
+      name: "a walk that replaces a query with another from the same IP",
       law: "query-log-walk",
-      history: { constructed: "tie cut by the page" },
+      history: { fixed: "one client makes multiple queries across pages" },
       corrupt: (trace) =>
         trace.map((o) =>
           o.checkpoint === "sqlite:walk" && Array.isArray(o.value)
@@ -799,10 +833,10 @@ oracleProperty({
     const clock = vi.spyOn(Date, "now").mockReturnValue(BASE_NOW);
     try {
       const filter = { client: "mobile" };
-      const [page, chart, since] = await Promise.all([
+      const [page, chart, since] = await finishReads([
         provider.getQueryLogs({ ...filter, offset: 0, limit: 1 }),
         provider.getQueriesOverTime({ ...filter, range: "24h" }),
-        Promise.all(
+        finishReads(
           [0, 1].map((ms) =>
             provider.getQueryLogCountSince(
               { domain: "epoch.test" },

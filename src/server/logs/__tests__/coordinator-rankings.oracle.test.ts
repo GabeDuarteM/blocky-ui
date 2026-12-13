@@ -5,6 +5,7 @@ import { createLogCoordinator } from "~/server/logs/coordinator";
 import {
   BASE_NOW,
   eachProvider,
+  finishReads,
   noError,
   observed,
   PROVIDER_NAMES,
@@ -20,9 +21,9 @@ const configuration = parseConfiguration({
 const name = fc.constantFrom(
   null,
   "unknown",
-  "google.com",
+  "Google.com",
   "other.test",
-  "laptop",
+  "Laptop",
   "phone",
 );
 const row = fc.record({
@@ -37,11 +38,11 @@ const collision = ([null, "unknown", "unknown"] as const).map((value) => ({
   blocked: value === null,
   secondsAgo: 1,
 }));
-const searchRows = (["google.com", "google.com", "other.test"] as const).map(
+const searchRows = (["Google.com", "Google.com", "other.test"] as const).map(
   (questionName, index) =>
     ({
       questionName,
-      clientName: index === 0 ? "phone" : "laptop",
+      clientName: index === 0 ? "phone" : "Laptop",
       blocked: false,
       secondsAgo: index,
     }) as const,
@@ -56,7 +57,7 @@ oracleProperty({
   ],
   law: {
     statement:
-      "The dashboard counts each matching query once under its displayed name. Blocked rankings count only blocked queries. Searches preserve rank and match name fragments regardless of case.",
+      "The dashboard counts each matching query once under its displayed name. Blocked rankings count only blocked queries. Searches preserve rank and match name fragments regardless of case, before and after the top list loads.",
     authority: "Dashboard top lists and log suggestions.",
     limits: "One source per request, recent rows.",
   },
@@ -76,7 +77,7 @@ oracleProperty({
         history: { rows: collision, range: "24h", query: "unknown", limit: 1 },
       },
       {
-        name: "domain suggestions",
+        name: "mixed-case domain suggestions on a cold cache",
         history: {
           rows: searchRows,
           range: "30d",
@@ -85,7 +86,7 @@ oracleProperty({
         },
       },
       {
-        name: "client suggestions",
+        name: "mixed-case client suggestions on a cold cache",
         history: { rows: searchRows, range: "30d", query: "LAP", limit: 1 },
       },
     ],
@@ -124,6 +125,14 @@ oracleProperty({
     function ranking(field: "questionName" | "clientName") {
       const items = groups(rows, field);
       const blocked = groups(blockedRows, field);
+      const search = {
+        items: items
+          .filter((item) =>
+            item.name.toLowerCase().includes(query.toLowerCase()),
+          )
+          .slice(0, limit),
+        diagnostics: [],
+      };
       return {
         full: { items, totalCount: items.length, diagnostics: [] },
         blocked: {
@@ -131,12 +140,8 @@ oracleProperty({
           totalCount: blocked.length,
           diagnostics: [],
         },
-        search: {
-          items: items
-            .filter((item) => item.name.includes(query.toLowerCase()))
-            .slice(0, limit),
-          diagnostics: [],
-        },
+        cold: search,
+        warm: search,
         missing: { items: [], diagnostics: [] },
       };
     }
@@ -151,21 +156,24 @@ oracleProperty({
         const options = { type, range: plan.range };
         const top = (filter: "all" | "blocked") =>
           logs.topList(["test"], { ...options, filter, offset: 0, limit: 10 });
+        const suggestions = () =>
+          logs.search(["test"], {
+            ...options,
+            query: plan.query,
+            limit: plan.limit,
+          });
+        const cold = await suggestions();
         const full = await top("all");
         const blocked = await top("blocked");
-        const search = await logs.search(["test"], {
-          ...options,
-          query: plan.query,
-          limit: plan.limit,
-        });
+        const warm = await suggestions();
         const missing = await logs.search(["test"], {
           ...options,
           query: "missing",
           limit: 1,
         });
-        return { full, blocked, search, missing };
+        return { full, blocked, cold, warm, missing };
       }
-      const [domains, clients] = await Promise.all([
+      const [domains, clients] = await finishReads([
         read("domains"),
         read("clients"),
       ]);

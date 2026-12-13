@@ -6,6 +6,7 @@ import type { ArbitraryValue } from "./log-histories";
 import {
   BEFORE_MIDNIGHT,
   eachProvider,
+  finishReads,
   noError,
   observed,
   PROVIDER_NAMES,
@@ -261,7 +262,7 @@ oracleProperty({
       const all = { range, excludedHostnames, filter, offset: 0 };
       const page = { ...all, offset, limit };
       const [domains, clients, types, domainPage, clientPage] =
-        await Promise.all([
+        await finishReads([
           provider.getTopDomains(all),
           provider.getTopClients(all),
           provider.getQueryTypesBreakdown(range, { excludedHostnames }),

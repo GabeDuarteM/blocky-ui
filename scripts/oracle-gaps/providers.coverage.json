@@ -665,10 +665,10 @@
   ],
   "oracles": {
     "src/server/logs/__tests__/chart.oracle.test.ts": "e14fa37227e9988be6e0c2bf",
-    "src/server/logs/__tests__/coordinator-rankings.oracle.test.ts": "7f98b79a54cfc35b6c2170a0",
+    "src/server/logs/__tests__/coordinator-rankings.oracle.test.ts": "ccf6fc4dca1c26c641e382f5",
     "src/server/logs/__tests__/csv-history.oracle.test.ts": "c484294da77320fa522f3dd4",
-    "src/server/logs/__tests__/query-log-filters.oracle.test.ts": "6be5b910b205c141768fe3d2",
-    "src/server/logs/__tests__/rankings.oracle.test.ts": "e1774be287ecb9aaf5d67d6f",
+    "src/server/logs/__tests__/query-log-filters.oracle.test.ts": "9a6b66fafd861fdf68a9cbeb",
+    "src/server/logs/__tests__/rankings.oracle.test.ts": "75033e89b407c9d82673a8b9",
     "src/server/logs/__tests__/sqlite-client-names.oracle.test.ts": "7cb3548cb3b8213360292156"
   }
 }
