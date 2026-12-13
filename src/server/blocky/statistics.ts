@@ -36,11 +36,11 @@ const statisticsSchema = z.object({
 
 export type BlockyStatistics = z.infer<typeof statisticsSchema>;
 
-export async function readBlockyStatistics(client: KyInstance) {
+async function readBlockyStatistics(client: KyInstance) {
   return statisticsSchema.parse(await client.get("api/stats").json());
 }
 
-export function createStatisticsSnapshot(statistics: BlockyStatistics) {
+function createStatisticsSnapshot(statistics: BlockyStatistics) {
   const { summary } = statistics;
   const blockedPercentage =
     summary.queries > 0 ? (summary.blocked / summary.queries) * 100 : 0;
