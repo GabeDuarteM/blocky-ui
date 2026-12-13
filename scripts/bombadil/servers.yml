@@ -1,0 +1,14 @@
+servers:
+  primary:
+    name: Primary
+    url: http://primary:4000
+    logs:
+      source: primary
+  secondary:
+    name: Secondary
+    url: http://secondary:4000
+
+logSources:
+  primary:
+    type: sqlite
+    target: /logs/query.db

@@ -1,6 +1,14 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "entry": ["drizzle.config.*.ts", "src/server/logs/__tests__/containers.ts"],
+  "entry": [
+    "scripts/bombadil/spec.ts",
+    "scripts/bombadil/explore.ts",
+    "scripts/bombadil/measure.ts",
+    "scripts/bombadil/dataset.ts",
+    "scripts/bombadil/clock.ts",
+    "drizzle.config.*.ts",
+    "src/server/logs/__tests__/containers.ts",
+  ],
   "ignoreBinaries": ["podman"],
   "ignoreExportsUsedInFile": {
     "interface": true,
