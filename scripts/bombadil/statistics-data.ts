@@ -14,9 +14,9 @@ const timeLabels = {
 };
 const columns = { Domain: "question_name", Client: "client_name" };
 
-function timestamp(ms: number) {
-  return new Date(ms).toISOString().slice(0, -1).replace("T", " ");
-}
+// Let SQLite skip old days by index, allowing for offsets that cross midnight.
+const inRange = `request_ts >= date(:start, 'unixepoch', '-1 day')
+  AND unixepoch(request_ts, 'subsec') >= :start`;
 
 export function chartData(
   db: DatabaseSync,
@@ -25,25 +25,30 @@ export function chartData(
   filter?: Filter,
 ) {
   const { length, bucket } = RANGES[range];
-  const query = db.prepare(`
-    SELECT count(*) AS total,
+  const rows = db
+    .prepare(`
+    SELECT cast(unixepoch(request_ts) / :seconds AS INTEGER) AS slot,
+      count(*) AS total,
       count(*) FILTER (WHERE response_type = 'BLOCKED') AS blocked,
       count(*) FILTER (WHERE response_type = 'CACHED') AS cached
-    FROM log_entries WHERE request_ts >= ? AND request_ts < ?
-    ${filter ? `AND instr(lower(${columns[filter.kind]}), lower(?)) > 0` : ""}`);
+    FROM log_entries WHERE ${inRange}
+    ${filter ? `AND instr(lower(${columns[filter.kind]}), lower(:term)) > 0` : ""}
+    GROUP BY slot`)
+    .all({
+      start: (now - length) / 1000,
+      seconds: bucket / 1000,
+      ...(filter ? { term: filter.value } : {}),
+    });
+  const slots = new Map(rows.map((row) => [Number(row.slot), row]));
   return expectedChart([], range, now).map(({ time }) => {
     const start = Date.parse(time);
-    const counts = query.get(
-      timestamp(Math.max(now - length, start)),
-      timestamp(start + bucket),
-      ...(filter ? [filter.value] : []),
-    );
+    const counts = slots.get(start / bucket);
     return {
       time,
       label: format(start, timeLabels[range]),
-      Total: Number(counts?.total),
-      Blocked: Number(counts?.blocked),
-      Cached: Number(counts?.cached),
+      Total: Number(counts?.total ?? 0),
+      Blocked: Number(counts?.blocked ?? 0),
+      Cached: Number(counts?.cached ?? 0),
     };
   });
 }
@@ -58,8 +63,8 @@ export function rankings(
     .prepare(`
     SELECT coalesce(${columns[kind]}, 'unknown') AS name, count(*) AS total,
       count(*) FILTER (WHERE response_type = 'BLOCKED') AS blocked
-    FROM log_entries WHERE request_ts >= ? GROUP BY name`)
-    .all(timestamp(now - RANGES[range].length));
+    FROM log_entries WHERE ${inRange} GROUP BY name`)
+    .all({ start: (now - RANGES[range].length) / 1000 });
   function rank(field: "total" | "blocked") {
     const entries = rows
       .map((row) => ({
