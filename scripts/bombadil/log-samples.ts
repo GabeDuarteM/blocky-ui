@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { isDnsRecordType, isResponseType } from "../../src/lib/constants.ts";
 import { logPages } from "./log-pages.ts";
 import type { Search } from "./matrix.ts";
 import { combinations, filterCase, modes, searches } from "./matrix.ts";
@@ -17,6 +18,21 @@ export function toRow(row: Record<string, unknown>) {
 }
 export type Row = ReturnType<typeof toRow>;
 
+const newestFirst =
+  "ORDER BY request_ts DESC, question_name, client_ip, question_type, response_type, answer";
+
+export function firstLogRows(db: DatabaseSync, term?: string) {
+  return db
+    .prepare(`
+    SELECT request_ts, question_name, client_name, question_type, response_type
+    FROM log_entries
+    WHERE :term IS NULL OR instr(lower(question_name), lower(:term)) > 0
+    ${newestFirst} LIMIT :limit
+  `)
+    .all({ term: term ?? null, limit: term === undefined ? 100 : 10 })
+    .map(toRow);
+}
+
 function counts(db: DatabaseSync) {
   const totals = db
     .prepare(`
@@ -27,6 +43,14 @@ function counts(db: DatabaseSync) {
     FROM log_entries NOT INDEXED GROUP BY response_type,question_type
   `)
     .all(searches.domain, searches.contains, searches.client);
+  for (const { question_type, response_type } of totals) {
+    if (!isDnsRecordType(String(question_type))) {
+      throw new Error(`Unsupported fixture record type: ${question_type}`);
+    }
+    if (!isResponseType(String(response_type))) {
+      throw new Error(`Unsupported fixture response type: ${response_type}`);
+    }
+  }
   return (mode: Search, reason: string, type: string) =>
     totals
       .filter(
@@ -79,42 +103,48 @@ function matchingSearches(row: Row) {
   return matches;
 }
 
+function lookup<T>(
+  groups: Record<string, T>,
+  mode: Search,
+  reason = "All Reasons",
+  type = "All Types",
+) {
+  const key = filterCase(mode, reason, type);
+  const group = groups[key];
+  if (!group) {
+    throw new Error(`Missing fixture group ${key}`);
+  }
+  return group;
+}
+
 function collect(db: DatabaseSync, exhaustive: boolean) {
   const total = counts(db);
-  const groups = new Map<string, ReturnType<typeof sample>>();
+  const groups: Record<string, ReturnType<typeof sample>> = {};
   for (const mode of modes) {
     for (const { reason, type } of combinations) {
-      groups.set(
-        filterCase(mode, reason, type),
-        sample(total(mode, reason, type), exhaustive),
+      groups[filterCase(mode, reason, type)] = sample(
+        total(mode, reason, type),
+        exhaustive,
       );
     }
   }
-  function lookup(mode: Search, reason = "All Reasons", type = "All Types") {
-    const key = filterCase(mode, reason, type);
-    const group = groups.get(key);
-    if (!group) {
-      throw new Error(`Unexpected fixture group ${key}`);
-    }
-    return group;
-  }
 
   const pending = new Set(
-    [...groups.values()].filter((group) => group.wanted.size),
+    Object.values(groups).filter((group) => group.wanted.size),
   );
   const history = db.prepare(`
     SELECT request_ts, question_name, client_name, question_type, response_type
-    FROM log_entries ORDER BY request_ts DESC, question_name, client_ip, question_type, response_type, answer
+    FROM log_entries ${newestFirst}
   `);
 
   for (const entry of history.iterate()) {
     const row = toRow(entry);
     for (const mode of matchingSearches(row)) {
       for (const group of [
-        lookup(mode),
-        lookup(mode, row.reason),
-        lookup(mode, undefined, row.type),
-        lookup(mode, row.reason, row.type),
+        lookup(groups, mode),
+        lookup(groups, mode, row.reason),
+        lookup(groups, mode, undefined, row.type),
+        lookup(groups, mode, row.reason, row.type),
       ]) {
         group.visit(row);
         if (!group.wanted.size) {
@@ -127,7 +157,10 @@ function collect(db: DatabaseSync, exhaustive: boolean) {
     }
   }
   return Object.fromEntries(
-    [...groups].map(([key, { count, rows }]) => [key, { count, rows }]),
+    Object.entries(groups).map(([key, { count, rows }]) => [
+      key,
+      { count, rows },
+    ]),
   );
 }
 
@@ -163,13 +196,8 @@ export function logSamples(
   cache: string,
 ) {
   const groups = load(db, exhaustive, cache);
-  return (mode: Search, reason = "All Reasons", type = "All Types") => {
-    const key = filterCase(mode, reason, type);
-    const group = groups[key];
-    if (!group) {
-      throw new Error(`Missing fixture group ${key}`);
-    }
-    const { count, rows } = group;
+  return (mode: Search, reason?: string, type?: string) => {
+    const { count, rows } = lookup(groups, mode, reason, type);
     return {
       count,
       page(start = 0, end = Math.min(10, count)) {

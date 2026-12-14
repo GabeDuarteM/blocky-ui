@@ -7,7 +7,7 @@ import type { ScriptReport } from "./coverage.ts";
 import { highlightOption } from "./keyboard.ts";
 import { logPages } from "./log-pages.ts";
 import type { Row } from "./log-samples.ts";
-import { logSamples, toRow } from "./log-samples.ts";
+import { firstLogRows, logSamples, toRow } from "./log-samples.ts";
 import type { Search } from "./matrix.ts";
 import {
   combinations,
@@ -53,13 +53,7 @@ export async function checkDashboard(
 ) {
   const cases = inventory(exhaustive);
   using db = new DatabaseSync(file, { readOnly: true });
-  const rows = db
-    .prepare(`
-    SELECT request_ts, question_name, client_name, question_type, response_type
-    FROM log_entries ORDER BY request_ts DESC, question_name, client_ip, question_type, response_type, answer
-    LIMIT 100`)
-    .all()
-    .map(toRow);
+  const rows = firstLogRows(db);
   const { card, measure, suggest } = controls(page);
   const logs = page.getByRole("region", { name: "Query Logs", exact: true });
   const filter = logs.getByLabel("Filter query logs");
@@ -374,7 +368,7 @@ export async function checkDashboard(
       await filter.fill("no-match.invalid");
     }
     await suggest(label, () => filter.fill(value), value, choice);
-    const results = () => show(expected.slice(0, 10));
+    const results = () => show(expected);
     if (label === "domain" || label === "client") {
       await highlightOption(filter, item);
       await measure(label, () => filter.press("Enter"), results, "keydown");
@@ -405,7 +399,9 @@ export async function checkDashboard(
   await search("domain", domain, sample("domain").page());
   await search("client", client, sample("client").page());
   await search("contains", contains, sample("contains").page());
-  await search("contains no matches", "no-match.invalid", []);
+  const noMatch = "no-match.invalid";
+  const noMatchRows = firstLogRows(db, noMatch);
+  await search("contains no matches", noMatch, noMatchRows);
 
   for (const term of [
     "%",
@@ -422,11 +418,7 @@ export async function checkDashboard(
     "b".repeat(254),
   ]) {
     // biome-ignore lint/performance/noAwaitInLoops: Searches share a single input.
-    await search(
-      `contains ${term}`,
-      term,
-      rows.filter((row) => row.domain.includes(term)),
-    );
+    await search(`contains ${term}`, term, firstLogRows(db, term));
   }
   await filter.fill("  ");
   await expect(page.getByText(containsLabel)).toHaveCount(0);
@@ -437,7 +429,7 @@ export async function checkDashboard(
   await measure(
     "keyboard contains",
     () => filter.press("Enter"),
-    () => show([]),
+    () => show(noMatchRows),
     "keydown",
   );
   await measure(
