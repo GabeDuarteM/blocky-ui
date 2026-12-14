@@ -2,4 +2,4 @@
 "blocky-ui": patch
 ---
 
-Match query log searches, client filters and the chart's domain and client filters literally on MySQL, PostgreSQL and SQLite. Typing `%` or `_` used to act as a wildcard there, so `my_host` also matched `myxhost.example` and `%` matched every row. Results now match CSV and VictoriaLogs.
+Searching for `%` or `_` on MySQL, PostgreSQL and SQLite now finds those exact characters. They used to act as wildcards, so `my_host` also matched `myxhost.example` and `%` matched every query. This applies to the query log search, the client filter and the chart's domain and client filters, which now behave the same as on CSV and VictoriaLogs.

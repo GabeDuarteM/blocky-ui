@@ -2,4 +2,4 @@
 "blocky-ui": patch
 ---
 
-Show queries ahead of the dashboard's clock in the latest chart bucket. CSV rankings and query type totals now include those queries too.
+Queries logged slightly ahead of the dashboard's clock now show up in the most recent slot of the queries chart, instead of being left out. With CSV logs, Top Clients, Top Domains and the query type totals count them too.

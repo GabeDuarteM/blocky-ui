@@ -2,7 +2,11 @@
 "blocky-ui": minor
 ---
 
-Support reading Blocky API headers from secret files in YAML configuration, so tokens don't need to sit in plain text. Use a `file:` or `file://` prefix, like in log source targets:
+Blocky API headers from files
+
+## Highlights
+
+Blocky API headers in the YAML config can now be read from a file, so you don't have to keep tokens in plain text. Prefix the value with `file:` or `file://`, the same way as in log source targets:
 
 ```yaml
 servers:
@@ -12,4 +16,4 @@ servers:
       Authorization: file:/run/secrets/blocky_token
 ```
 
-The file contains the complete header value, such as `Bearer your-token-here`. Use `!raw` when a header value itself must start with `file:`.
+The file should have the whole header value, like `Bearer your-token-here`. If a header value really needs to start with `file:`, add `!raw` in front of it so it's used as is.
