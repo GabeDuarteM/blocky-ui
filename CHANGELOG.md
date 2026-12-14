@@ -1,5 +1,81 @@
 # blocky-ui
 
+## 2.3.0
+
+### Highlights
+
+#### Blocky API headers from files
+
+Blocky API headers in the YAML config can now be read from a file, so you don't have to keep tokens in plain text. Prefix the value with `file:` or `file://`, the same way as in log source targets:
+
+````yaml
+servers:
+  nas:
+    url: http://blocky:4000
+    headers:
+      Authorization: file:/run/secrets/blocky_token
+````
+
+The file should have the whole header value, like `Bearer your-token-here`. If a header value really needs to start with `file:`, add `!raw` in front of it so it's used as is.
+
+#### IPv6 hosts for PostgreSQL and Timescale
+
+PostgreSQL and Timescale log sources can now connect to an IPv6 address. Write the target as an object and put the address in `host`:
+
+````yaml
+logSources:
+  postgres:
+    type: postgresql
+    target:
+      host: "fd00::10"
+      port: 5432
+      username: blocky
+      password: change-me
+      database: blocky
+````
+
+### Other improvements
+
+- The Query Tool now checks the domain before sending it to Blocky. Blank names, double dots like `example..com` and names that are too long for DNS show an error right away.
+
+- The pagers under the query log and the top lists no longer disappear for a moment while the next page loads. They also stay in place when you change the page size, time range or filter.
+
+- Fix the chart filter picking a suggestion from your previous search when you type and press Enter quickly, before the new suggestions show up.
+
+- Queries logged slightly ahead of the dashboard's clock now show up in the most recent slot of the queries chart, instead of being left out. With CSV logs, Top Clients, Top Domains and the query type totals count them too.
+
+- Searching for `%` or `_` on MySQL, PostgreSQL and SQLite now finds those exact characters. They used to act as wildcards, so `my_host` also matched `myxhost.example` and `%` matched every query. This applies to the query log search, the client filter and the chart's domain and client filters, which now behave the same as on CSV and VictoriaLogs.
+
+- On VictoriaLogs, the `unknown` row in Top Clients and Top Domains now shows the right blocked count and percentage. That row groups queries that have no domain or client name.
+
+- Fix the Query Tool sometimes losing the Retry button for your latest DNS query when two queries failed one right after the other.
+
+- The dashboard now updates the blocking status as soon as a timed pause ends. It used to keep showing blocking as disabled for up to 30 more seconds.
+
+- When a log source can't be read, the server log now says which source failed and why, like a refused connection or a wrong password.
+
+  The dashboard only shows "Unable to read this log source.", so before this a misconfigured source left you with nothing to go on.
+
+- With CSV logs, Top Clients, Top Domains, the query types and the queries chart could show rows from an old undated log file when all your dated log files were older than the selected time range. They now ignore that file, so they show the same queries as the query log.
+
+- Searches and client filters now handle accented letters the same way on every log source. Each database used to do it differently, so for example SQLite didn't match `ä` with `Ä` and MySQL matched `a` with `ä`. Now case is ignored everywhere but accents are not, so `ä` finds `Ä`, but `a` doesn't find `ä`.
+
+### Contributions
+
+- Read Blocky API headers from files with file: references · [#532](https://github.com/GabeDuarteM/blocky-ui/pull/532) [`69306f8`](https://github.com/GabeDuarteM/blocky-ui/commit/69306f83c9b2cc02c29db07a1409b815701c4cf3) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Update dependencies from the Renovate dashboard · [#568](https://github.com/GabeDuarteM/blocky-ui/pull/568) [`acded06`](https://github.com/GabeDuarteM/blocky-ui/commit/acded063419d069966401f7d259488bbfc70d5db) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Fix four dashboard bugs and expand local Bombadil testing · [#575](https://github.com/GabeDuarteM/blocky-ui/pull/575) [`05107cd`](https://github.com/GabeDuarteM/blocky-ui/commit/05107cd2172b2345c73ae31e31c5f7befdc78923) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Keep pagers on screen while the next page loads · [#533](https://github.com/GabeDuarteM/blocky-ui/pull/533) [`d25e3df`](https://github.com/GabeDuarteM/blocky-ui/commit/d25e3df36a55100929536505a4e8aa0ffbf8861e) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Fix four dashboard bugs and expand local Bombadil testing · [#575](https://github.com/GabeDuarteM/blocky-ui/pull/575) [`f01244a`](https://github.com/GabeDuarteM/blocky-ui/commit/f01244a9fecf3ebff51a9e1f01234bcf8a5426bc) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Match literal chart filters and accented searches across SQL providers · [#563](https://github.com/GabeDuarteM/blocky-ui/pull/563) [`c00761c`](https://github.com/GabeDuarteM/blocky-ui/commit/c00761ca951eee1f7d90d735783835f4b1e963ea) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Match log searches and client filters literally on SQL providers · [#537](https://github.com/GabeDuarteM/blocky-ui/pull/537) [`e1972b8`](https://github.com/GabeDuarteM/blocky-ui/commit/e1972b80797a2dc0efe61e0b5fcffc11d69d74ca) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Match literal chart filters and accented searches across SQL providers · [#563](https://github.com/GabeDuarteM/blocky-ui/pull/563) [`2ac0df5`](https://github.com/GabeDuarteM/blocky-ui/commit/2ac0df5629c6eaaa061cf485f72d3a6950bab513) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Fix four dashboard bugs and expand local Bombadil testing · [#575](https://github.com/GabeDuarteM/blocky-ui/pull/575) [`371ca11`](https://github.com/GabeDuarteM/blocky-ui/commit/371ca110a9e9b9a4e9e4a4d942a8169040acddcd) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Fix four dashboard bugs and expand local Bombadil testing · [#575](https://github.com/GabeDuarteM/blocky-ui/pull/575) [`f55cc31`](https://github.com/GabeDuarteM/blocky-ui/commit/f55cc316476a208cafefb4143e615be7b54ac249) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Log why a log source failed on the server · [#536](https://github.com/GabeDuarteM/blocky-ui/pull/536) [`9a27770`](https://github.com/GabeDuarteM/blocky-ui/commit/9a27770ed8604809782ad40de6574cfdc4a5ca93) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Add oracles for CSV caching, merged pagination, rankings and statistics · [#572](https://github.com/GabeDuarteM/blocky-ui/pull/572) [`e9aa460`](https://github.com/GabeDuarteM/blocky-ui/commit/e9aa460e360f64c43843ad5ad462ec261ceb3152) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Match literal chart filters and accented searches across SQL providers · [#563](https://github.com/GabeDuarteM/blocky-ui/pull/563) [`2566aec`](https://github.com/GabeDuarteM/blocky-ui/commit/2566aec033b0903bbb90e7e710745c79b7101420) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+
 ## 2.2.1
 
 ### Upgrade notes
