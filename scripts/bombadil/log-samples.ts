@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { isDnsRecordType, isResponseType } from "../../src/lib/constants.ts";
+import { normalizeLogTimestamp } from "../../src/server/logs/timestamp.ts";
 import { logPages } from "./log-pages.ts";
 import type { Search } from "./matrix.ts";
 import { combinations, filterCase, modes, searches } from "./matrix.ts";
@@ -18,18 +19,34 @@ export function toRow(row: Record<string, unknown>) {
 }
 export type Row = ReturnType<typeof toRow>;
 
+export function displayRow(row: Row) {
+  const timestamp = normalizeLogTimestamp(row.timestamp);
+  if (!timestamp) {
+    throw new Error(`Invalid fixture timestamp: ${row.timestamp}`);
+  }
+  return { ...row, timestamp };
+}
+
 const newestFirst =
   "ORDER BY request_ts DESC, question_name, client_ip, question_type, response_type, answer";
 
 export function firstLogRows(db: DatabaseSync, term?: string) {
+  db.function("unicode_lower", (value) => String(value).toLowerCase());
   return db
     .prepare(`
     SELECT request_ts, question_name, client_name, question_type, response_type
     FROM log_entries
-    WHERE :term IS NULL OR instr(lower(question_name), lower(:term)) > 0
+    WHERE :term IS NULL OR instr(
+      CASE WHEN length(question_name) = octet_length(question_name)
+        THEN lower(question_name) ELSE unicode_lower(question_name) END,
+      :term
+    ) > 0
     ${newestFirst} LIMIT :limit
   `)
-    .all({ term: term ?? null, limit: term === undefined ? 100 : 10 })
+    .all({
+      term: term?.toLowerCase() ?? null,
+      limit: term === undefined ? 100 : 10,
+    })
     .map(toRow);
 }
 

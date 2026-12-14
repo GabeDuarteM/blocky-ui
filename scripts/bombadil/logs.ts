@@ -7,7 +7,7 @@ import type { ScriptReport } from "./coverage.ts";
 import { highlightOption } from "./keyboard.ts";
 import { logPages } from "./log-pages.ts";
 import type { Row } from "./log-samples.ts";
-import { firstLogRows, logSamples, toRow } from "./log-samples.ts";
+import { displayRow, firstLogRows, logSamples, toRow } from "./log-samples.ts";
 import type { Search } from "./matrix.ts";
 import {
   combinations,
@@ -96,7 +96,6 @@ export async function checkDashboard(
             if (!item) {
               return false;
             }
-            const date = new Date(`${row.timestamp.replace(" ", "T")}Z`);
             if (compact) {
               const names = item.querySelectorAll("summary [data-query-name]");
               const recordType = Array.from(item.querySelectorAll("dt")).find(
@@ -106,7 +105,7 @@ export async function checkDashboard(
                 names[0]?.textContent === row.domain &&
                 names[1]?.textContent === row.client &&
                 item.querySelector<HTMLTimeElement>("summary time")
-                  ?.dateTime === date.toISOString() &&
+                  ?.dateTime === row.timestamp &&
                 item
                   .querySelector('summary [data-slot="badge"]')
                   ?.textContent.toUpperCase() === row.reason &&
@@ -115,7 +114,7 @@ export async function checkDashboard(
             }
             const cells = item.children;
             return (
-              cells[0]?.textContent === time.format(date) &&
+              cells[0]?.textContent === time.format(new Date(row.timestamp)) &&
               cells[2]?.textContent === row.domain &&
               cells[3]?.textContent === row.type &&
               cells[1]?.textContent === row.client &&
@@ -125,7 +124,7 @@ export async function checkDashboard(
           })
         );
       },
-      { wanted: expected, compact: mobile },
+      { wanted: expected.map(displayRow), compact: mobile },
     );
   }
   const first = rows.slice(0, 10);
