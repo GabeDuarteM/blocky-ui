@@ -1,11 +1,11 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useRef, useState } from "react";
 import { useDashboardServers } from "~/components/dashboard/server-context";
 import type { RouterInputs, RouterOutputs } from "~/trpc/react";
 import { useTRPC } from "~/trpc/react";
+import { createQueryNotice } from "./query-notice";
 
 type Query = RouterInputs["servers"]["query"];
 type Results = RouterOutputs["servers"]["query"];
@@ -14,14 +14,13 @@ export function useServerQuery() {
   const trpc = useTRPC();
   const dashboard = useDashboardServers();
   const mutation = useMutation(trpc.servers.query.mutationOptions());
-  const notificationId = useId();
-  const generation = useRef(0);
+  const [notice] = useState(createQueryNotice);
   const pending = useRef<boolean>(false);
   const [results, setResults] = useState<Results>([]);
   const [names, setNames] = useState<Record<string, string>>({});
 
-  async function request(input: Query, current: number) {
-    if (pending.current || current !== generation.current) {
+  async function request(input: Query) {
+    if (pending.current) {
       return;
     }
 
@@ -43,34 +42,22 @@ export function useServerQuery() {
       const failed = next.filter((result) => !result.success);
 
       if (failed.length) {
-        toast.error("Some DNS queries failed", {
-          id: notificationId,
-          description: `${input.query} (${input.type})`,
-          action: {
-            label: "Retry",
-            onClick: () => {
-              request(
-                {
-                  ...input,
-                  serverIds: failed.map((result) => result.serverId),
-                },
-                current,
-              );
-            },
-          },
-        });
+        notice.show(
+          "Some DNS queries failed",
+          `${input.query} (${input.type})`,
+          () =>
+            request({
+              ...input,
+              serverIds: failed.map((result) => result.serverId),
+            }),
+        );
       }
     } catch (error) {
-      toast.error("Query failed", {
-        id: notificationId,
-        description: error instanceof Error ? error.message : undefined,
-        action: {
-          label: "Retry",
-          onClick: () => {
-            request(input, current);
-          },
-        },
-      });
+      notice.show(
+        "Query failed",
+        error instanceof Error ? error.message : undefined,
+        () => request(input),
+      );
     } finally {
       pending.current = false;
     }
@@ -81,8 +68,7 @@ export function useServerQuery() {
       return;
     }
 
-    generation.current += 1;
-    toast.dismiss(notificationId);
+    notice.dismiss();
     setResults([]);
     setNames(
       Object.fromEntries(
@@ -90,10 +76,7 @@ export function useServerQuery() {
       ),
     );
 
-    request(
-      { ...input, serverIds: dashboard.selection.selected("query") },
-      generation.current,
-    );
+    request({ ...input, serverIds: dashboard.selection.selected("query") });
   }
 
   return {

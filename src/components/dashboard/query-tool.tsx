@@ -2,7 +2,7 @@
 
 import { Radio, Search, Server } from "lucide-react";
 import type { ChangeEvent, ReactNode } from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { ActionLayout } from "~/components/dashboard/action-layout";
 import { Button } from "~/components/ui/button";
 import {
@@ -23,6 +23,7 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { useServerQuery } from "~/hooks/use-server-query";
 import { BLOCKY_DNS_RECORD_TYPES } from "~/lib/constants";
+import { dnsNameError } from "~/lib/dns-name";
 import { cn } from "~/lib/utils";
 import type { RouterOutputs } from "~/trpc/react";
 
@@ -145,12 +146,16 @@ function QueryResultPane({
 export function QueryTool({ controls }: { controls?: ReactNode }) {
   const serverQuery = useServerQuery();
   const [query, setQuery] = useState("");
+  const [queryError, setQueryError] = useState<string>();
+  const errorId = useId();
   const [type, setType] = useState<DNS_RECORD_TYPE>(BLOCKY_DNS_RECORD_TYPES[0]);
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
-      if (!query) {
+      const error = dnsNameError(query);
+      if (error) {
+        setQueryError(error);
         return;
       }
       serverQuery.execute({
@@ -161,10 +166,10 @@ export function QueryTool({ controls }: { controls?: ReactNode }) {
     [serverQuery, type, query],
   );
 
-  const handleQueryChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value),
-    [],
-  );
+  const handleQueryChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setQuery(e.target.value);
+    setQueryError(undefined);
+  }, []);
   const handleTypeChange = useCallback(
     (value: DNS_RECORD_TYPE) => setType(value),
     [],
@@ -182,10 +187,12 @@ export function QueryTool({ controls }: { controls?: ReactNode }) {
       </CardHeader>
       <CardContent>
         <ActionLayout controls={controls}>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit}>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 aria-label="Domain to query"
+                aria-invalid={Boolean(queryError)}
+                aria-describedby={queryError ? errorId : undefined}
                 controlSize="responsive"
                 placeholder="Enter domain (e.g., example.com)"
                 value={query}
@@ -219,6 +226,13 @@ export function QueryTool({ controls }: { controls?: ReactNode }) {
                 Query
               </Button>
             </div>
+            <p
+              id={errorId}
+              aria-live="polite"
+              className="mt-4 text-sm text-destructive empty:mt-0"
+            >
+              {queryError}
+            </p>
           </form>
 
           {serverQuery.results.length > 0 || serverQuery.isPending ? (

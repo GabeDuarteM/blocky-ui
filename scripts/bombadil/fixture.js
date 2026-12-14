@@ -12,3 +12,5 @@ export const queries = [
   }),
   "news.example.test",
 ];
+
+export const liveQueries = ["qa.internal.net", "auto.internal.net"];

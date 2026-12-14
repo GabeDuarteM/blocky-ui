@@ -8,6 +8,7 @@ import {
   CommandItem,
   CommandList,
 } from "~/components/ui/command";
+import { Skeleton } from "~/components/ui/skeleton";
 import type {
   FilterSuggestions,
   FilterValue,
@@ -35,6 +36,28 @@ export function FilterSelect({
     (item: string) => onSelect("client", item.slice("client:".length)),
     [onSelect],
   );
+
+  if (suggestions.isLoading) {
+    return (
+      <>
+        <CommandList aria-busy />
+        <div role="status" className="sr-only">
+          Searching...
+        </div>
+        <div aria-hidden="true" className="p-1">
+          {["w-1/2", "w-2/3", "w-1/3"].map((width) => (
+            <div
+              key={width}
+              className="flex h-8 items-center justify-between pr-2 pl-10"
+            >
+              <Skeleton className={cn("h-4", width)} />
+              <Skeleton className="h-3 w-8" />
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
 
   return (
     <CommandList>

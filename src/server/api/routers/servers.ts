@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BLOCKY_DNS_RECORD_TYPES } from "~/lib/constants";
+import { blockyQueryName, dnsNameError } from "~/lib/dns-name";
 import { blockyApiProcedure } from "~/server/api/demo";
 import { createTRPCRouter, publicProcedure } from "~/server/api/trpc";
 import {
@@ -36,7 +37,15 @@ export const serversRouter = createTRPCRouter({
   query: blockyApiProcedure
     .input(
       targetsSchema.extend({
-        query: z.string().min(1),
+        query: z
+          .string()
+          .superRefine((query, ctx) => {
+            const message = dnsNameError(query);
+            if (message) {
+              ctx.addIssue(message);
+            }
+          })
+          .transform(blockyQueryName),
         type: z.enum(BLOCKY_DNS_RECORD_TYPES),
       }),
     )

@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
-const file = process.env.QUERY_LOG_TARGET;
+const file = process.env.BOMBADIL_DATABASE ?? process.env.QUERY_LOG_TARGET;
 if (!file) {
   throw new Error("Missing benchmark log database");
 }

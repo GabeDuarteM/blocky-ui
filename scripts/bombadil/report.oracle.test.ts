@@ -1,6 +1,15 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
-import { readSamples, timings } from "./report";
+import { readMeasurements, timings } from "./report";
+
+const wait = {
+  navigation: 1,
+  id: 2,
+  region: "Chart",
+  start: 100,
+  ms: 1200,
+  unfinished: true,
+};
 
 const history = fc.array(
   fc.record({
@@ -16,12 +25,12 @@ const history = fc.array(
 oracleProperty({
   id: "browser-timings",
   owns: [
-    "scripts/bombadil/report.ts#readSamples",
+    "scripts/bombadil/report.ts#readMeasurements",
     "scripts/bombadil/report.ts#timings",
   ],
   law: {
     statement:
-      "Count every interaction at or over one second. Summarize each action independently and preserve the original samples in order.",
+      "Count every interaction at or over one second. Summarize each action independently and preserve slow loading intervals separately from the original samples.",
     authority: "Local dashboard fuzzing in CONTRIBUTING.md",
     limits:
       "Finite browser timings in milliseconds. Percentiles use nearest ranks.",
@@ -80,6 +89,7 @@ oracleProperty({
       },
     );
     return {
+      loading: [wait],
       samples,
       summary,
       violations:
@@ -88,7 +98,13 @@ oracleProperty({
   },
   driver: (samples, observe) => {
     try {
-      observe("timings", timings(readSamples(JSON.stringify(samples))));
+      const measurements = readMeasurements(
+        JSON.stringify({ samples, loading: [wait] }),
+      );
+      observe("timings", {
+        ...timings(measurements.samples),
+        loading: measurements.loading,
+      });
     } catch (error) {
       observe("timings", String(error));
     }

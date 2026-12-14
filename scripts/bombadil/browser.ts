@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { expect } from "@playwright/test";
 export const timeout = 900_000;
 export type Measure = ReturnType<typeof controls>["measure"];
@@ -12,7 +12,28 @@ export function visible(locator: Locator, expected = true) {
     .toBe(expected);
 }
 
+export async function holdSearch(page: Page, term: string) {
+  const { origin } = new URL(page.url());
+  const pattern = (url: URL) =>
+    url.origin === origin && decodeURIComponent(url.search).includes(term);
+  const gate = Promise.withResolvers<void>();
+  async function hold(route: Route) {
+    await gate.promise;
+    await route.continue();
+  }
+  await page.route(pattern, hold);
+  return {
+    pattern,
+    release: gate.resolve,
+    async [Symbol.asyncDispose]() {
+      gate.resolve();
+      await page.unroute(pattern, hold);
+    },
+  };
+}
+
 export let currentAction = "setup";
+export let currentIndex = 0;
 export const samples: { action: string; ms: number }[] = [];
 
 export function controls(page: Page) {
@@ -33,6 +54,7 @@ export function controls(page: Page) {
       | "keydown" = "pointerdown",
   ) {
     currentAction = action;
+    currentIndex = samples.length;
     console.error(`Measuring ${action}`);
     await page.evaluate((type) => {
       if (type === "navigation") {

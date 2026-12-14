@@ -4,7 +4,7 @@ import {
   extract,
   registerCustomAction,
 } from "@antithesishq/bombadil/browser";
-import { domains, queries } from "./fixture.js";
+import { domains, liveQueries, queries } from "./fixture.js";
 
 export * from "@antithesishq/bombadil/browser/defaults/properties";
 export { noDashboardErrors } from "./feedback.ts";
@@ -69,7 +69,7 @@ const dashboard = extract(({ document }) => {
 
 function logsMatch() {
   const view = dashboard.current;
-  const rows = [...queries, "qa.internal.net"]
+  const rows = [...queries, ...liveQueries]
     .filter((name) => !view.filter || name === view.filter)
     .reverse();
   const pages = Math.ceil(rows.length / pageSize);
