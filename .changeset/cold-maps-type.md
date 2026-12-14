@@ -2,4 +2,4 @@
 "blocky-ui": patch
 ---
 
-Keep the query log and top list pagers in place while the next page, page size, range or filter loads, instead of briefly hiding them.
+The pagers under the query log and the top lists no longer disappear for a moment while the next page loads. They also stay in place when you change the page size, time range or filter.

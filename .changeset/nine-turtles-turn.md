@@ -2,4 +2,4 @@
 "blocky-ui": patch
 ---
 
-Keep Retry available for the latest DNS query when two queries fail in quick succession.
+Fix the Query Tool sometimes losing the Retry button for your latest DNS query when two queries failed one right after the other.

@@ -2,4 +2,4 @@
 "blocky-ui": patch
 ---
 
-Refresh blocking status when a timed pause ends. The dashboard could previously show blocking as disabled for up to another 30 seconds.
+The dashboard now updates the blocking status as soon as a timed pause ends. It used to keep showing blocking as disabled for up to 30 more seconds.

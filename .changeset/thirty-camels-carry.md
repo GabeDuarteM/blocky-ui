@@ -2,4 +2,4 @@
 "blocky-ui": patch
 ---
 
-Match accented letters the same way on every log source. On SQLite, searching `ä` skipped rows with `Ä`. On MySQL, searching `a` also found `ä` and `á`. Searches and client filters now ignore case but not accents everywhere, like CSV and PostgreSQL already did.
+Searches and client filters now handle accented letters the same way on every log source. Each database used to do it differently, so for example SQLite didn't match `ä` with `Ä` and MySQL matched `a` with `ä`. Now case is ignored everywhere but accents are not, so `ä` finds `Ä`, but `a` doesn't find `ä`.

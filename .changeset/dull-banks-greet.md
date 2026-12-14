@@ -2,4 +2,4 @@
 "blocky-ui": patch
 ---
 
-Prevent the chart filter from selecting a previous search result when you type and press Enter before the new suggestions arrive.
+Fix the chart filter picking a suggestion from your previous search when you type and press Enter quickly, before the new suggestions show up.
