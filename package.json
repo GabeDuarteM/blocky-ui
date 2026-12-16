@@ -59,7 +59,7 @@
     "date-fns": "4.4.0",
     "drizzle-orm": "0.45.4",
     "ky": "2.3.0",
-    "lucide-react": "1.92.0",
+    "lucide-react": "1.93.0",
     "mysql2": "3.26.6",
     "next": "16.5.1",
     "papaparse": "5.7.2",
