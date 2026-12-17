@@ -60,7 +60,7 @@
     "drizzle-orm": "0.45.4",
     "ky": "2.3.0",
     "lucide-react": "1.94.0",
-    "mysql2": "3.26.6",
+    "mysql2": "3.27.0",
     "next": "16.5.1",
     "papaparse": "5.7.2",
     "postgres": "4.3.0",
