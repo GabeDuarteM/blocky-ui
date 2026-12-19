@@ -63,6 +63,34 @@
     "src/lib/aggregate-statistics.ts#aggregateStatisticsTraffic:value-undefined:b70b94d20618bf0346bba387",
     "src/lib/aggregate-statistics.ts#aggregateStatisticsTraffic:value-undefined:cdd0e6440f61753ad68de8e5",
     "src/lib/aggregate-statistics.ts#aggregateStatisticsTraffic:value-undefined:feb614acc635d04a59b02019",
+    "src/lib/theme.ts#apply:binary-swap:3588d825a3fe2d8124dc0eaf",
+    "src/lib/theme.ts#apply:binary-swap:b6a0607309e697976b914bbf",
+    "src/lib/theme.ts#apply:binary-swap:c25e0ec023ce994ffd4fa047",
+    "src/lib/theme.ts#apply:binary-swap:f3c07663e67b65e26d1d2d65",
+    "src/lib/theme.ts#apply:delete-call:38dda6853a64d07119627936",
+    "src/lib/theme.ts#apply:value-undefined:9fc20f29b9d27689d495551b",
+    "src/lib/theme.ts#initializeTheme:delete-call:12d420ce76e5122df5a1f2fe",
+    "src/lib/theme.ts#initializeTheme:delete-call:397a0842c28e363a4bc4c257",
+    "src/lib/theme.ts#initializeTheme:delete-call:835413f9f636e60ea0d7a908",
+    "src/lib/theme.ts#initializeTheme:delete-call:900643b0c23dbbe59d3a76aa",
+    "src/lib/theme.ts#initializeTheme:value-undefined:c6837656a81d072beabcc4e6",
+    "src/lib/theme.ts#isThemePreference:binary-swap:d60be43ba05bad29670d1ab4",
+    "src/lib/theme.ts#isThemePreference:return-undefined:89a17011ec5495f059b9547c",
+    "src/lib/theme.ts#isThemePreference:value-undefined:3e62115c016dea0b13e4a3c7",
+    "src/lib/theme.ts#readThemePreference:return-undefined:13cd4e728f958fa98e1d0aac",
+    "src/lib/theme.ts#readThemePreference:return-undefined:1b5f1d47977ae7a06efa8109",
+    "src/lib/theme.ts#readThemePreference:value-undefined:9c848aaffb9c6501b939f149",
+    "src/lib/theme.ts#readThemePreference:value-undefined:b21097bfdf1e1f4c8b0e1a0a",
+    "src/lib/theme.ts#setThemePreference:delete-call:4b68e7fc9a828aa323ac8108",
+    "src/lib/theme.ts#setThemePreference:delete-call:578e3ec927bd6f0eda4f475b",
+    "src/lib/theme.ts#subscribeToTheme:delete-call:35eb3548e880986b3c7e2fc9",
+    "src/lib/theme.ts#subscribeToTheme:delete-call:9789feee39e2060fd8a02dd7",
+    "src/lib/theme.ts#subscribeToTheme:delete-call:c1e12eb75820ab29f25b7b79",
+    "src/lib/theme.ts#subscribeToTheme:delete-call:f10593d0b3aa0b422d834d84",
+    "src/lib/theme.ts#subscribeToTheme:return-undefined:e99a6b514f3acf026bf4f38d",
+    "src/lib/theme.ts#themeScript:value-undefined:209cd7405d54c48c219dece6",
+    "src/lib/theme.ts#themeScript:value-undefined:9782da010121d0558703d901",
+    "src/lib/theme.ts#themeScript:value-undefined:dd7e3031f1d2f55a7eee529c",
     "src/server/blocky/statistics.ts#countByNameSchema:value-undefined:48e0a124789de18811b3ca45",
     "src/server/blocky/statistics.ts#countByNameSchema:value-undefined:90676bf50283531592bfc5aa",
     "src/server/blocky/statistics.ts#countByNameSchema:value-undefined:b6fb249c0ef17bcfe99bf413",
@@ -163,6 +191,7 @@
     "src/server/blocky/statistics.ts#statisticsSchema:value-undefined:fbaab37e4298add837a8e7a9"
   ],
   "oracles": {
-    "src/lib/aggregate-statistics.oracle.test.ts": "4a7afa7fcf0b68e5b8cb4160"
+    "src/lib/aggregate-statistics.oracle.test.ts": "4a7afa7fcf0b68e5b8cb4160",
+    "src/lib/theme.oracle.test.ts": "b8e4f024e3310d52c0113890"
   }
 }

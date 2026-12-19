@@ -36,6 +36,7 @@ export const campaigns = {
     sources: [
       "src/lib/aggregate-statistics.ts",
       "src/server/blocky/statistics.ts",
+      "src/lib/theme.ts",
     ],
     args: [],
     globalSetup: [],
