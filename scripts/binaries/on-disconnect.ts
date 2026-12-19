@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { $ } from "bun";
 
-const directory = process.cwd();
+const directory = realpathSync(process.cwd());
 const instance = process.env.BLOCKY_UI_INSTANCE;
 if (
   !(instance && basename(directory).startsWith("server-")) ||

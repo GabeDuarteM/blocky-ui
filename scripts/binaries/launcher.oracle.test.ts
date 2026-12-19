@@ -7,11 +7,13 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  symlinkSync,
   watch,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
@@ -26,13 +28,19 @@ const executable = join(
 beforeAll(() => {
   const cwd = build.path;
   mkdirSync(work);
-  for (const file of [
-    "token",
-    "queries#1.db",
-    "queries.db",
-    "daily",
-    "clients",
-  ]) {
+  const storage = join(cwd, "storage");
+  mkdirSync(join(storage, "nested"), { recursive: true });
+  symlinkSync(join(storage, "nested"), join(work, "link"), "junction");
+  for (const [directory, marker] of [
+    [work, "local"],
+    [storage, "linked"],
+  ] as const) {
+    using db = new DatabaseSync(join(directory, "queries.db"));
+    db.exec("CREATE TABLE marker (value TEXT)");
+    db.prepare("INSERT INTO marker VALUES (?)").run(marker);
+  }
+  writeFileSync(join(storage, "token"), "linked token");
+  for (const file of ["token", "queries#1.db", "daily", "clients"]) {
     writeFileSync(join(work, file), `contents of ${file}`);
   }
   writeFileSync(
@@ -41,7 +49,7 @@ beforeAll(() => {
 servers:
   default:
     url: http://localhost:4000
-    headers: {Authorization: file:token}
+    headers: {Authorization: file:link/../token}
     logs: {source: default}
 logSources:
   default:
@@ -60,16 +68,18 @@ logSources:
   writeFileSync(join(cwd, ".next/static/data"), Buffer.from([0, 255, 17]));
   writeFileSync(
     join(cwd, "server.js"),
-    `const { readFileSync, writeFileSync } = require("node:fs");
-    writeFileSync(process.env.INSTANCE_PATH, process.cwd());
+    `const { readFileSync, realpathSync, writeFileSync } = require("node:fs");
+    writeFileSync(process.env.INSTANCE_PATH, realpathSync(process.cwd()));
     const { HOSTNAME, PORT, EXIT_CODE } = process.env;
     const config = await require("./config.js").getConfiguration();
     const target = config.logSources.default.target;
-    const uri = target.startsWith("file:///") ? new URL(target) : null;
+
     let value = target;
-    if (uri) {
-      value = readFileSync(uri, "utf8") + uri.search;
-    } else if (!/^(file:|mysql:)/.test(target)) {
+    if (target.startsWith("file:///")) {
+      const db = new (require("node:sqlite").DatabaseSync)(target, {readOnly: true});
+      value = db.prepare("SELECT value FROM marker").get().value + new URL(target).search;
+      db.close();
+    } else if (target !== ":memory:" && !/^(file:|mysql:)/.test(target)) {
       value = readFileSync(target, "utf8");
     }
     console.log(JSON.stringify([
@@ -121,7 +131,10 @@ afterAll(() => build.remove());
 const sources = {
   config: {
     env: { BLOCKY_UI_CONFIG: "my config.yml" },
-    expected: "contents of token | contents of queries.db?mode=ro",
+    expected:
+      process.platform === "win32"
+        ? "contents of token | local?mode=ro"
+        : "linked token | local?mode=ro",
   },
   mysql: {
     env: { QUERY_LOG_TYPE: "mysql", QUERY_LOG_TARGET: "mysql://db/logs" },
@@ -143,7 +156,18 @@ const sources = {
       QUERY_LOG_TYPE: "sqlite",
       QUERY_LOG_TARGET: "file:queries.db?mode=ro",
     },
-    expected: "contents of queries.db?mode=ro",
+    expected: "local?mode=ro",
+  },
+  linkedUri: {
+    env: {
+      QUERY_LOG_TYPE: "sqlite",
+      QUERY_LOG_TARGET: "file:link/../queries.db?mode=ro",
+    },
+    expected: process.platform === "win32" ? "local?mode=ro" : "linked?mode=ro",
+  },
+  bareMemory: {
+    env: { QUERY_LOG_TYPE: "sqlite", QUERY_LOG_TARGET: ":memory:" },
+    expected: ":memory:",
   },
   memory: {
     env: {
@@ -206,7 +230,7 @@ oracleProperty({
         history: defaults,
       },
       {
-        name: "service account with a separate data directory",
+        name: "service account with a linked data directory",
         history: { ...defaults, customData: true },
       },
       {
@@ -225,6 +249,14 @@ oracleProperty({
       {
         name: "remote database",
         history: { ...defaults, source: sources.mysql },
+      },
+      {
+        name: "SQLite URI traversing a directory link",
+        history: { ...defaults, source: sources.linkedUri },
+      },
+      {
+        name: "bare SQLite memory target",
+        history: { ...defaults, source: sources.bareMemory },
       },
       {
         name: "SQLite memory URI",
@@ -272,6 +304,11 @@ oracleProperty({
     const expectedRoot = process.platform === "darwin" ? home : (data ?? home);
     const instancePath = join(temp.path, "instance");
     mkdirSync(home);
+    if (data) {
+      const storage = join(temp.path, "storage");
+      mkdirSync(storage);
+      symlinkSync(storage, data, "junction");
+    }
     const result = spawnSync(executable, [], {
       cwd: work,
       encoding: "utf8",
