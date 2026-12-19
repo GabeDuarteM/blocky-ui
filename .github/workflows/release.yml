@@ -16,16 +16,14 @@ env:
   DOCKERHUB_IMAGE: gabrielduartem/blocky-ui
 
 jobs:
-  release:
-    name: Changesets
+  prepare:
+    name: Prepare release
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.changesets.outputs.published }}
-      publishedPackages: ${{ steps.changesets.outputs.published-packages }}
+      mode: ${{ steps.plan.outputs.mode }}
     permissions:
       checks: write
       contents: write
-      packages: write
       pull-requests: write
 
     steps:
@@ -40,13 +38,17 @@ jobs:
       - name: Install Dependencies
         run: bun install
 
+      - name: Determine release mode
+        id: plan
+        uses: changesets/action/select-mode@v2
+
       - name: Create Release Pull Request
+        if: steps.plan.outputs.mode == 'version'
         id: changesets
-        uses: changesets/action@v2
+        uses: changesets/action/version@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          version-script: bun run release:version
-          publish-script: bun changeset publish
+          script: bun run release:version
           commit-message: "chore: update versions"
           pr-title: "Release new version"
 
@@ -81,50 +83,10 @@ jobs:
               -f 'output[summary]=CI is not required for the Changesets version bump and release notes.'
           fi
 
-      - name: Format GitHub release notes
-        if: steps.changesets.outputs.published == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
-        run: bun run release:format
-
-  publish-docker:
-    name: Publish Docker Images
-    runs-on: ubuntu-latest
-    needs: release
-    if: needs.release.outputs.published == 'true'
-    permissions:
-      contents: read
-      packages: write
-      attestations: write
-      id-token: write
-    strategy:
-      fail-fast: true
-      matrix:
-        package: ${{ fromJson(needs.release.outputs.publishedPackages) }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Docker Image Publish
-        uses: ./.github/actions/publish-docker-image
-        with:
-          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
-          cache-ref: ${{ env.GHCR_IMAGE }}:buildcache
-          cache-policy: read-only
-          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
-          tags: |
-            ${{ env.GHCR_IMAGE }}:latest
-            ${{ env.GHCR_IMAGE }}:${{ matrix.package.version }}
-            ${{ env.DOCKERHUB_IMAGE }}:latest
-            ${{ env.DOCKERHUB_IMAGE }}:${{ matrix.package.version }}
-
   standalone:
     name: Build standalone dashboard
-    needs: release
-    if: needs.release.outputs.published == 'true'
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'publish'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -197,11 +159,74 @@ jobs:
           name: ${{ env.BINARY }}
           path: ${{ env.BINARY }}
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+
+  release:
+    name: Publish release
+    needs: binary
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.changesets.outputs.published }}
+      publishedPackages: ${{ steps.changesets.outputs.published-packages }}
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-project
+      - name: Publish with Changesets
+        id: changesets
+        uses: changesets/action/publish@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: bun changeset publish
+
+      - name: Format GitHub release notes
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
+        run: bun run release:format
+
+  publish-docker:
+    name: Publish Docker Images
+    runs-on: ubuntu-latest
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    strategy:
+      fail-fast: true
+      matrix:
+        package: ${{ fromJson(needs.release.outputs.publishedPackages) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Docker Image Publish
+        uses: ./.github/actions/publish-docker-image
+        with:
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+          cache-ref: ${{ env.GHCR_IMAGE }}:buildcache
+          cache-policy: read-only
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+          tags: |
+            ${{ env.GHCR_IMAGE }}:latest
+            ${{ env.GHCR_IMAGE }}:${{ matrix.package.version }}
+            ${{ env.DOCKERHUB_IMAGE }}:latest
+            ${{ env.DOCKERHUB_IMAGE }}:${{ matrix.package.version }}
 
   publish-binaries:
     name: Upload release binaries
-    needs: [ release, publish-docker, binary ]
+    needs: [ release, publish-docker ]
+    if: needs.release.outputs.published == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
