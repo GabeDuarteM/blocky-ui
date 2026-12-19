@@ -22,6 +22,14 @@ test("dashboard matches the full-page baseline", async ({ page }) => {
   });
 });
 
+test("light dashboard matches the full-page baseline", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page).toHaveScreenshot("dashboard-light.png", {
+    fullPage: true,
+    timeout: 15_000,
+  });
+});
+
 test("DNS query results match the full-page baseline", async ({ page }) => {
   await page
     .getByRole("textbox", { name: "Domain to query" })

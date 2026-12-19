@@ -193,7 +193,10 @@ function DemoDevtoolsBar({
               value={String(configuration.serverCount)}
               onValueChange={handleServerCountChange}
             >
-              <SelectTrigger id="demo-server-count" className="w-28">
+              <SelectTrigger
+                id="demo-server-count"
+                className="w-28 text-foreground dark:text-inherit"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

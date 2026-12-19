@@ -76,6 +76,7 @@ export function StatisticsOverview() {
             ? {
                 value: `${overview.blockedPercentage.toFixed(1)}%`,
                 variant: "destructive",
+                className: "not-dark:bg-badge-blocked",
               }
             : undefined
         }
@@ -125,7 +126,7 @@ export function StatisticsOverview() {
               className="w-132 max-w-[calc(100vw-2rem)] bg-popover p-0 dark:bg-popover"
               aria-label="Listed domains by server"
             >
-              <div className="max-h-[min(32rem,60vh,var(--radix-popover-content-available-height))] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain rounded-md [color-scheme:dark] [&>[data-slot=table-container]]:overflow-visible">
+              <div className="max-h-[min(32rem,60vh,var(--radix-popover-content-available-height))] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain rounded-md [&>[data-slot=table-container]]:overflow-visible">
                 <Table className="table-fixed text-xs sm:text-sm">
                   <TableHeader className="sticky top-0 z-10 bg-popover">
                     <TableRow className="hover:bg-transparent [&>th]:h-auto [&>th]:py-3 [&>th]:leading-5">

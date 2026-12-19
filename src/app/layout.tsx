@@ -6,6 +6,7 @@ import { TRPCReactProvider } from "~/trpc/react";
 
 import "../styles/globals.css";
 import { DemoModeProvider } from "~/components/dashboard/demo-mode";
+import { ThemeScript } from "~/components/theme-script";
 import { cn } from "~/lib/utils";
 
 export async function generateMetadata() {
@@ -47,9 +48,13 @@ export default async function RootLayout({
 
   return (
     <html
-      className={cn(geist.variable, jersey15.variable, "dark", "font-sans")}
+      className={cn(geist.variable, jersey15.variable, "font-sans")}
       lang="en"
+      suppressHydrationWarning
     >
+      <head>
+        <ThemeScript />
+      </head>
       <body>
         {demoMode ? (
           <DemoModeProvider>{children}</DemoModeProvider>

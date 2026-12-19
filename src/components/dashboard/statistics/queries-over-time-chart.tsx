@@ -47,7 +47,7 @@ const chartConfig = {
   },
   blocked: {
     label: "Blocked",
-    color: "var(--chart-5-muted)",
+    color: "var(--chart-blocked)",
   },
   cached: {
     label: "Cached",
@@ -67,7 +67,7 @@ const SKELETON_AXIS_LABELS = [
 const SKELETON_TIME_LABELS = [72, 220, 368, 516, 664] as const;
 const SKELETON_LEGEND_ITEMS = [
   { key: "total", color: "var(--chart-1)", width: "w-9" },
-  { key: "blocked", color: "var(--chart-5-muted)", width: "w-12" },
+  { key: "blocked", color: "var(--chart-blocked)", width: "w-12" },
   { key: "cached", color: "var(--chart-2)", width: "w-11" },
 ] as const;
 

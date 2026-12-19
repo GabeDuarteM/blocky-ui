@@ -243,7 +243,7 @@ export function QueryTool({ controls }: { controls?: ReactNode }) {
                 aria-busy={serverQuery.isPending}
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: Safari needs explicit focus to let keyboard users scroll this results panel.
                 tabIndex={0}
-                className="-mr-5 max-h-[min(36rem,70vh)] overflow-y-auto overscroll-contain [color-scheme:dark]"
+                className="-mr-5 max-h-[min(36rem,70vh)] overflow-y-auto overscroll-contain"
               >
                 <div className="w-[100cqw] space-y-4">
                   {serverQuery.results.length === 0 &&

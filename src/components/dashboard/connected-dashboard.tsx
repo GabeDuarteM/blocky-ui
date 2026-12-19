@@ -161,23 +161,23 @@ export function ConnectedDashboard({
               className="space-y-1 rounded-lg border bg-card px-4 py-3 text-sm"
             >
               {unreachable.length > 0 && (
-                <p className="text-amber-400">
+                <p className="text-warning">
                   Unreachable:{" "}
                   {unreachable.map((server) => server.name).join(", ")}
                 </p>
               )}
               {unavailableStatistics.length > 0 && (
-                <p className="text-amber-400">
+                <p className="text-warning">
                   Statistics unavailable: {unavailableStatistics.join(", ")}
                 </p>
               )}
               {Boolean(statistics.error) && (
-                <p className="text-amber-400">
+                <p className="text-warning">
                   Unable to load server statistics.
                 </p>
               )}
               {failedSources.length > 0 && (
-                <p className="text-amber-400">
+                <p className="text-warning">
                   Log queries failed: {failedSources.join(", ")}
                 </p>
               )}

@@ -4,6 +4,7 @@ import { getQueryLogs } from "./query-logs";
 import { closePopup, configureDemo } from "./visual-support";
 
 const autoEnablePattern = /Auto-enables in/u;
+const darkClassPattern = /\bdark\b/u;
 
 async function queryLogs(page: Page) {
   const logs = getQueryLogs(page);
@@ -31,6 +32,50 @@ test("blocking changes survive a page reload", async ({ page }) => {
   await status.getByRole("button", { name: "Enable", exact: true }).click();
   await expect(status.getByText("Enabled", { exact: true })).toBeVisible();
   await expect(status.getByText(autoEnablePattern)).toHaveCount(0);
+});
+
+async function pickTheme(page: Page, name: "Light" | "Dark" | "System") {
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
+
+test("theme choice overrides the OS and survives a reload", async ({
+  page,
+}) => {
+  const html = page.locator("html");
+  await expect(html).toHaveClass(darkClassPattern);
+
+  await pickTheme(page, "Light");
+  await expect(html).not.toHaveClass(darkClassPattern);
+  await page.reload();
+  await expect(html).not.toHaveClass(darkClassPattern);
+
+  await pickTheme(page, "System");
+  await expect(html).toHaveClass(darkClassPattern);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).not.toHaveClass(darkClassPattern);
+});
+
+test("another tab updates both the dashboard and the checked theme", async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const html = page.locator("html");
+  await expect(html).not.toHaveClass(darkClassPattern);
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await pickTheme(other, "Dark");
+  await expect(html).toHaveClass(darkClassPattern);
+  await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeChecked();
+
+  await pickTheme(other, "System");
+  await expect(html).not.toHaveClass(darkClassPattern);
+  await expect(
+    page.getByRole("menuitemradio", { name: "System" }),
+  ).toBeChecked();
 });
 
 test("DNS queries run only on selected servers", async ({ page }) => {
