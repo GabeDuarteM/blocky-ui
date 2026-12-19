@@ -256,6 +256,9 @@ test("demo configuration controls", async ({ page }) => {
   });
   await page.getByRole("button", { name: "Demo services" }).click();
   await capture(popover(page), "demo-services");
+  await page.emulateMedia({ colorScheme: "light" });
+  await capture(popover(page), "demo-services-light");
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.getByRole("combobox", { name: "Servers", exact: true }).click();
   await capture(page.getByRole("listbox"), "demo-server-count");
 });

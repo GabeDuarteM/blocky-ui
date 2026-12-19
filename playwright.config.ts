@@ -30,6 +30,7 @@ export default defineConfig({
         "--disable-partial-raster",
       ],
     },
+    colorScheme: "dark",
     locale: "en-US",
     timezoneId: "UTC",
     trace: "retain-on-failure",
