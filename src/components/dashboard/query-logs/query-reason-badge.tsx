@@ -8,6 +8,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { cn } from "~/lib/utils";
 import type { LogEntry } from "~/server/logs/types";
 
 export function QueryReasonBadge({
@@ -20,14 +21,15 @@ export function QueryReasonBadge({
   const { label, detail } = getQueryReason(entry);
   const resolvedVariant =
     entry.responseType === "RESOLVED" ? "default" : "outline";
-  const variant =
-    entry.responseType === "BLOCKED" || entry.responseType === "REBIND"
-      ? "destructive"
-      : resolvedVariant;
+  const isBlocked =
+    entry.responseType === "BLOCKED" || entry.responseType === "REBIND";
   const badge = (
     <Badge
-      variant={variant}
-      className="max-w-full py-1 text-center whitespace-normal"
+      variant={isBlocked ? "destructive" : resolvedVariant}
+      className={cn(
+        "max-w-full py-1 text-center whitespace-normal",
+        isBlocked && "bg-badge-blocked",
+      )}
     >
       <span className="min-w-0 break-words capitalize">
         {label.toLowerCase()}

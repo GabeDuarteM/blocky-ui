@@ -72,7 +72,7 @@ function StatisticsTopList({
             >
               <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full rounded-full bg-[var(--chart-1)]/75 transition-all duration-300"
+                  className="h-full rounded-full bg-chart-1 transition-all duration-300 dark:bg-chart-1/75"
                   style={{ width: `${width}%` }}
                 />
               </div>

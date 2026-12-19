@@ -20,6 +20,7 @@ interface StatCardProps {
   badge?: {
     value: string;
     variant?: BadgeVariants;
+    className?: string;
   };
   detail?: string;
   isLoading?: boolean;
@@ -91,7 +92,10 @@ export function StatCard({
                 </span>
               ) : null}
               {badge ? (
-                <Badge variant={badge.variant ?? "secondary"}>
+                <Badge
+                  variant={badge.variant ?? "secondary"}
+                  className={badge.className}
+                >
                   {badge.value}
                 </Badge>
               ) : null}

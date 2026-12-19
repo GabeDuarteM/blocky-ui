@@ -48,7 +48,7 @@ function Health({ server }: { server: PickerServer }) {
     <span
       className={cn(
         "flex items-center gap-1.5 text-xs",
-        server.online === false ? "text-amber-400" : "text-muted-foreground",
+        server.online === false ? "text-warning" : "text-muted-foreground",
       )}
     >
       <span
@@ -147,7 +147,7 @@ function ServerList({ label, selected, servers, onToggle }: SelectionProps) {
         />
       </div>
       <fieldset aria-label={label} className="contents">
-        <div className="max-h-56 overflow-y-auto overscroll-contain p-1 [color-scheme:dark]">
+        <div className="max-h-56 overflow-y-auto overscroll-contain p-1">
           {matches.map((server) => (
             <ServerOption
               key={server.id}
@@ -197,7 +197,7 @@ export function ServerSelector({
             className={cn(
               "flex items-center gap-1.5 text-xs",
               props.servers.some((server) => server.online === false) &&
-                "text-amber-400",
+                "text-warning",
             )}
           >
             <span
@@ -266,7 +266,7 @@ export function ActionTargets({
             (server) =>
               props.selected.includes(server.id) && server.online === false,
           ) ? (
-            <span className="text-xs text-amber-400">
+            <span className="text-xs text-warning">
               {
                 props.servers.filter(
                   (server) =>

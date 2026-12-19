@@ -51,8 +51,8 @@ function TopListDetails({
               className={cn(
                 "h-2 w-2 rounded-full",
                 isBlockedFilter
-                  ? "bg-[var(--chart-5-muted)]"
-                  : "bg-[var(--chart-1)]/75",
+                  ? "bg-chart-blocked"
+                  : "bg-chart-1 dark:bg-chart-1/75",
               )}
             />
             <span className="text-sm text-muted-foreground">
@@ -66,7 +66,7 @@ function TopListDetails({
         {!isBlockedFilter && item.blocked > 0 ? (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-[var(--chart-5-muted)]" />
+              <div className="h-2 w-2 rounded-full bg-chart-blocked" />
               <span className="text-sm text-muted-foreground">Blocked</span>
             </div>
             <span className="font-medium tabular-nums">
@@ -96,7 +96,7 @@ function TopListBar({
     return (
       <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className="h-full rounded-full bg-[var(--chart-5-muted)] transition-all duration-300"
+          className="h-full rounded-full bg-chart-blocked transition-all duration-300"
           style={{ width: `${width}%` }}
         />
       </div>
@@ -106,12 +106,12 @@ function TopListBar({
   return (
     <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
       <div
-        className="h-full rounded-l-full bg-[var(--chart-1)]/75 transition-all duration-300"
+        className="h-full rounded-l-full bg-chart-1 transition-all duration-300 dark:bg-chart-1/75"
         style={{ width: `${width * (1 - blockedPercentage / 100)}%` }}
       />
       {item.blocked > 0 ? (
         <div
-          className="h-full rounded-r-full bg-[var(--chart-5-muted)] transition-all duration-300"
+          className="h-full rounded-r-full bg-chart-blocked transition-all duration-300"
           style={{ width: `${width * (blockedPercentage / 100)}%` }}
         />
       ) : null}
