@@ -25,6 +25,10 @@ BlockyUI is a modern companion dashboard for your [Blocky DNS](https://github.co
 
 See [blocky-ui.example.yml](blocky-ui.example.yml) for configuration options and examples.
 
+### Using a standalone executable
+
+Download the [executable for your system](https://github.com/GabeDuarteM/blocky-ui/releases/latest). On Linux, macOS or FreeBSD, run `chmod +x <filename>` first. Run the executable and open [BlockyUI](http://127.0.0.1:3000). Set `PORT` before launch to change the default port (`3000`).
+
 ### Using Docker Compose
 
 Create a `docker-compose.yml` file alongside `blocky-ui.yml`:

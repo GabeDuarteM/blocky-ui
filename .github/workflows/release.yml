@@ -121,6 +121,104 @@ jobs:
             ${{ env.DOCKERHUB_IMAGE }}:latest
             ${{ env.DOCKERHUB_IMAGE }}:${{ matrix.package.version }}
 
+  standalone:
+    name: Build standalone dashboard
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project
+      - run: bun run build
+      - name: Package server and static files
+        run: |
+          tar -czf app.tar.gz --exclude='.env*' --exclude='node_modules/@img/sharp-*' \
+            public .next/static scripts/binaries/on-disconnect.ts -C .next/standalone .
+          node -e "new (require('node:sqlite').DatabaseSync)('check.db').exec('CREATE TABLE log_entries AS SELECT 1')"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone
+          path: |
+            app.tar.gz
+            check.db
+            package.json
+            scripts/binaries/launcher.ts
+            scripts/binaries/check.sh
+          retention-days: 1
+          compression-level: 0
+
+  binary:
+    name: Package ${{ matrix.target }}
+    needs: standalone
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-26.04-arm }
+          - { target: darwin-x64, runner: macos-26-intel }
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: windows-x64, runner: windows-latest }
+          - { target: windows-arm64, runner: windows-11-arm }
+          - { target: freebsd-x64, runner: ubuntu-latest }
+    env:
+      BINARY: blocky-ui-${{ matrix.target }}${{ startsWith(matrix.target, 'windows-') && '.exe' || '' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: standalone
+      - uses: oven-sh/setup-bun@v2
+      - name: Compile executable
+        shell: bash
+        run: |
+          bun build scripts/binaries/launcher.ts --compile --target=bun-${{ matrix.target }} \
+            --asset=app.tar.gz --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile="$BINARY"
+      - name: Check dashboard and SQLite logs
+        if: matrix.target != 'freebsd-x64'
+        shell: bash
+        run: sh scripts/binaries/check.sh "$BINARY"
+      - name: Check dashboard and SQLite logs on FreeBSD
+        if: matrix.target == 'freebsd-x64'
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: "15.2"
+          copyback: false
+          run: sh scripts/binaries/check.sh "${{ env.BINARY }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BINARY }}
+          path: ${{ env.BINARY }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-binaries:
+    name: Upload release binaries
+    needs: [ release, publish-docker, binary ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        package: ${{ fromJson(needs.release.outputs.publishedPackages) }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blocky-ui-*
+          merge-multiple: true
+      - name: Attach binaries to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ matrix.package.version }}
+        run: gh release upload "v$VERSION" blocky-ui-* --repo "$GITHUB_REPOSITORY" --clobber
+
   cleanup-failed-release:
     name: Cleanup Failed Release
     runs-on: ubuntu-latest
