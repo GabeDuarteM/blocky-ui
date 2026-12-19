@@ -22,6 +22,10 @@ const lightSurvivesReload = "Light picked on a dark OS survives a reload";
 const remoteDark =
   "Dark picked in another tab stays selected across OS changes";
 
+function initialChoice(stored: string | null) {
+  return choices.find((choice) => choice === stored) ?? "system";
+}
+
 oracleProperty({
   id: "theme-preference",
   owns: [
@@ -72,7 +76,13 @@ oracleProperty({
       },
       {
         name: freshOnDarkOs,
-        history: { osDark: true, blocked: false, stored: null, steps: [] },
+        history: {
+          osDark: true,
+          blocked: false,
+          stored: null,
+          steps: [{ kind: "os", dark: false }],
+        },
+        enters: ["system follows OS"],
       },
       {
         name: lightSurvivesReload,
@@ -149,11 +159,11 @@ oracleProperty({
       return ["storage blocked"];
     }
     const states: string[] = [];
-    if (stored !== null && !choices.some((t) => t === stored)) {
+    let choice = initialChoice(stored);
+    if (stored !== null && choice !== stored) {
       states.push("unknown saved value");
     }
     let os = osDark;
-    let choice = stored;
     for (const s of steps) {
       if (s.kind === "remote") {
         states.push("another tab picks a theme");
@@ -175,7 +185,7 @@ oracleProperty({
   },
   model: ({ osDark, blocked, stored, steps }) => {
     let os = osDark;
-    let choice = (!blocked && choices.find((t) => t === stored)) || "system";
+    let choice = initialChoice(blocked ? null : stored);
     const expected = (step: string) => ({
       step,
       dark: choice === "dark" || (choice === "system" && os),
@@ -214,7 +224,6 @@ oracleProperty({
         storage.set(key, value);
       },
     });
-    // Only the dark color scheme query changes when the OS theme does.
     vi.stubGlobal("matchMedia", (query: string) => {
       const live = query === "(prefers-color-scheme: dark)";
       return {
@@ -240,8 +249,6 @@ oracleProperty({
       storage.set(storageKey, stored);
     }
 
-    // What useSyncExternalStore would render: the snapshot on mount, then
-    // again on every notification.
     let shown = "";
     let updatedAfterUnmount = false;
     let unsubscribe: (() => void) | undefined;
@@ -334,10 +341,14 @@ oracleProperty({
       law: "theme-preference",
       history: { fixed: freshOnDarkOs },
       corrupt: (trace) =>
-        trace.map((item) => ({
-          ...item,
-          value: { step: "load", dark: false, shown: "system" },
-        })),
+        trace.map((item) =>
+          item.checkpoint === "load"
+            ? {
+                ...item,
+                value: { step: "load", dark: false, shown: "system" },
+              }
+            : item,
+        ),
     },
     {
       name: "reload forgets the pick",

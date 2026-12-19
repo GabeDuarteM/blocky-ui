@@ -8,10 +8,10 @@ import { themeScript } from "~/lib/theme";
 export function ThemeScript() {
   return (
     <script
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: A static script built from our own code, with no user input.
-      dangerouslySetInnerHTML={{ __html: themeScript }}
       suppressHydrationWarning
       type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
-    />
+    >
+      {themeScript}
+    </script>
   );
 }

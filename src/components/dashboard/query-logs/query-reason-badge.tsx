@@ -28,7 +28,7 @@ export function QueryReasonBadge({
       variant={isBlocked ? "destructive" : resolvedVariant}
       className={cn(
         "max-w-full py-1 text-center whitespace-normal",
-        isBlocked && "bg-badge-blocked",
+        isBlocked && "not-dark:bg-badge-blocked",
       )}
     >
       <span className="min-w-0 break-words capitalize">

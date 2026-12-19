@@ -76,7 +76,7 @@ export function StatisticsOverview() {
             ? {
                 value: `${overview.blockedPercentage.toFixed(1)}%`,
                 variant: "destructive",
-                className: "bg-badge-blocked",
+                className: "not-dark:bg-badge-blocked",
               }
             : undefined
         }

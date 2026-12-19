@@ -81,7 +81,6 @@
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
   --chart-blocked: oklch(0.664 0.174 38.15);
-  /* Light only. Blocked badges use the destructive variant, whose dark: color wins in dark mode. */
   --badge-blocked: oklch(0.56 0.174 38.15);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
