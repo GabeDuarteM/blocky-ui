@@ -3,7 +3,6 @@
 import { mkdirSync, mkdtempDisposableSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { Subprocess } from "bun";
 import { Archive, embeddedFiles, spawn, write } from "bun";
 
@@ -16,29 +15,6 @@ function dataHome() {
     default:
       return process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
   }
-}
-
-// Next.js changes its working directory to the extracted server on startup.
-const { BLOCKY_UI_CONFIG, QUERY_LOG_TARGET, QUERY_LOG_TYPE } = process.env;
-if (BLOCKY_UI_CONFIG) {
-  process.env.BLOCKY_UI_CONFIG = resolve(BLOCKY_UI_CONFIG);
-} else if (QUERY_LOG_TARGET && QUERY_LOG_TYPE === "sqlite") {
-  process.env.QUERY_LOG_TARGET = sqliteTarget(QUERY_LOG_TARGET);
-} else if (
-  QUERY_LOG_TARGET &&
-  (QUERY_LOG_TYPE === "csv" || QUERY_LOG_TYPE === "csv-client")
-) {
-  process.env.QUERY_LOG_TARGET = resolve(QUERY_LOG_TARGET);
-}
-
-function sqliteTarget(target: string) {
-  if (!target.startsWith("file:")) {
-    return resolve(target);
-  }
-  if (target.startsWith("file:/") || target.startsWith("file::memory:")) {
-    return target;
-  }
-  return new URL(target, pathToFileURL(`${process.cwd()}/`)).href;
 }
 
 async function launch() {
@@ -88,6 +64,7 @@ async function launch() {
         ...process.env,
         BUN_BE_BUN: "1",
         BLOCKY_UI_INSTANCE: directory.path,
+        BLOCKY_UI_CWD: process.cwd(),
         HOSTNAME: process.env.BLOCKY_UI_HOST || "127.0.0.1",
       },
       stdout: "inherit",

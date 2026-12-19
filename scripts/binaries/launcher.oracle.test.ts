@@ -27,7 +27,7 @@ beforeAll(() => {
   const cwd = build.path;
   mkdirSync(work);
   for (const file of [
-    "my config.yml",
+    "token",
     "queries#1.db",
     "queries.db",
     "daily",
@@ -35,14 +35,36 @@ beforeAll(() => {
   ]) {
     writeFileSync(join(work, file), `contents of ${file}`);
   }
+  writeFileSync(
+    join(work, "my config.yml"),
+    `
+servers:
+  default:
+    url: http://localhost:4000
+    headers: {Authorization: file:token}
+    logs: {source: default}
+logSources:
+  default:
+    type: sqlite
+    target: !raw "file:queries.db?mode=ro"
+`,
+  );
+  execFileSync("bun", [
+    "build",
+    "src/server/config/index.ts",
+    "--target=bun",
+    "--outfile",
+    join(cwd, "config.js"),
+  ]);
   mkdirSync(join(cwd, ".next/static"), { recursive: true });
   writeFileSync(join(cwd, ".next/static/data"), Buffer.from([0, 255, 17]));
   writeFileSync(
     join(cwd, "server.js"),
     `const { readFileSync, writeFileSync } = require("node:fs");
     writeFileSync(process.env.INSTANCE_PATH, process.cwd());
-    const { BLOCKY_UI_CONFIG, HOSTNAME, PORT, QUERY_LOG_TARGET, EXIT_CODE } = process.env;
-    const target = BLOCKY_UI_CONFIG ?? QUERY_LOG_TARGET;
+    const { HOSTNAME, PORT, EXIT_CODE } = process.env;
+    const config = await require("./config.js").getConfiguration();
+    const target = config.logSources.default.target;
     const uri = target.startsWith("file:///") ? new URL(target) : null;
     let value = target;
     if (uri) {
@@ -52,7 +74,7 @@ beforeAll(() => {
     }
     console.log(JSON.stringify([
       readFileSync(".next/static/data", "hex"), HOSTNAME, PORT,
-      value
+      [config.servers.default.headers.Authorization, value].filter(Boolean).join(" | ")
     ]));
     process.exitCode = Number(EXIT_CODE);
     const signal = process.env.SHUTDOWN_SIGNAL;
@@ -73,6 +95,7 @@ beforeAll(() => {
       "-czf",
       "app.tar.gz",
       "server.js",
+      "config.js",
       ".next",
       "-C",
       process.cwd(),
@@ -98,7 +121,7 @@ afterAll(() => build.remove());
 const sources = {
   config: {
     env: { BLOCKY_UI_CONFIG: "my config.yml" },
-    expected: "contents of my config.yml",
+    expected: "contents of token | contents of queries.db?mode=ro",
   },
   mysql: {
     env: { QUERY_LOG_TYPE: "mysql", QUERY_LOG_TARGET: "mysql://db/logs" },
@@ -153,7 +176,11 @@ const signals =
 
 oracleProperty({
   id: "standalone-launch",
-  owns: ["scripts/binaries/launcher.ts", "scripts/binaries/on-disconnect.ts"],
+  owns: [
+    "scripts/binaries/launcher.ts",
+    "scripts/binaries/on-disconnect.ts",
+    "src/server/config/index.ts",
+  ],
   law: {
     statement:
       "The dashboard runs from user data outside the system temp folder, preserves the listener and data source, forwards shutdown signals and removes its files even if the launcher is killed.",
@@ -174,7 +201,10 @@ oracleProperty({
     runs: 5,
     bases: 1,
     fixed: [
-      { name: "relative config with default listener", history: defaults },
+      {
+        name: "relative config, header file and SQLite URI",
+        history: defaults,
+      },
       {
         name: "service account with a separate data directory",
         history: { ...defaults, customData: true },
@@ -282,7 +312,7 @@ oracleProperty({
     {
       name: "successful server reported as failure",
       law: "standalone-launch",
-      history: { fixed: "relative config with default listener" },
+      history: { fixed: "relative config, header file and SQLite URI" },
       corrupt: (trace) =>
         trace.map((item) =>
           item.checkpoint === "status" ? { ...item, value: 1 } : item,

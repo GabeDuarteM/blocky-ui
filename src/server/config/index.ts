@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { env } from "~/env";
 import type { Configuration, DatabaseTarget } from "~/server/config/schema";
 import {
@@ -13,7 +15,8 @@ let configuration: Promise<Configuration> | undefined;
 
 async function readConfigurationFile(path: string, setting: string) {
   try {
-    return await readFile(path, "utf8");
+    const base = process.env.BLOCKY_UI_CWD;
+    return await readFile(base ? resolve(base, path) : path, "utf8");
   } catch {
     // biome-ignore lint/style/useErrorCause: Source errors may expose configuration secrets.
     throw new Error(`Cannot read the file configured by ${setting}`);
@@ -125,7 +128,32 @@ async function loadConfiguration(): Promise<Configuration> {
   });
 }
 
+function sqliteTarget(base: string, target: string) {
+  if (!target.startsWith("file:")) {
+    return resolve(base, target);
+  }
+  if (target.startsWith("file:/") || target.startsWith("file::memory:")) {
+    return target;
+  }
+  return new URL(target, pathToFileURL(`${base}/`)).href;
+}
+
+async function resolveConfiguration() {
+  const config = await loadConfiguration();
+  const base = process.env.BLOCKY_UI_CWD;
+  if (base && !config.demoMode) {
+    for (const source of Object.values(config.logSources)) {
+      if (source.type === "sqlite") {
+        source.target = sqliteTarget(base, source.target);
+      } else if (source.type === "csv" || source.type === "csv-client") {
+        source.target = resolve(base, source.target);
+      }
+    }
+  }
+  return config;
+}
+
 export function getConfiguration(): Promise<Configuration> {
-  configuration ??= loadConfiguration();
+  configuration ??= resolveConfiguration();
   return configuration;
 }

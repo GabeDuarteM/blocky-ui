@@ -27,7 +27,7 @@ See [blocky-ui.example.yml](blocky-ui.example.yml) for configuration options and
 
 ### Using a standalone executable
 
-Download the [executable for your system](https://github.com/GabeDuarteM/blocky-ui/releases/latest). On Linux, macOS or FreeBSD, run `chmod +x <filename>` first. Run the executable and open [BlockyUI](http://127.0.0.1:3000). Set `PORT` before launch to change the default port (`3000`).
+Download the [executable for your system](https://github.com/GabeDuarteM/blocky-ui/releases/latest). On Linux, macOS or FreeBSD, run `chmod +x <filename>` first. Run the executable and open [BlockyUI](http://127.0.0.1:3000). Override the listening address with `BLOCKY_UI_HOST` and the port with `PORT`.
 
 ### Using Docker Compose
 
