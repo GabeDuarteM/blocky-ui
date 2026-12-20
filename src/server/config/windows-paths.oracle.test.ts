@@ -15,25 +15,74 @@ const paths = {
   linked: { input: "C:link\\..\\logs", expected: "C:\\work\\link\\..\\logs" },
 };
 
+const uris = {
+  rooted: {
+    input: "file:/logs/queries.db",
+    expected: "file:///C:/logs/queries.db",
+  },
+  qualified: {
+    input: "file:/D:/logs/queries.db",
+    expected: "file:/D:/logs/queries.db",
+  },
+  drive: { input: "file:C:queries.db", expected: "file:///C:/work/queries.db" },
+  root: {
+    input: "file:\\logs\\queries.db?mode=ro",
+    expected: "file:///C:/logs/queries.db?mode=ro",
+  },
+  absolute: {
+    input: "file:D:/logs/queries.db",
+    expected: "file:///D:/logs/queries.db",
+  },
+  linked: {
+    input: "file:C:link/../a%23b.db?mode=ro&cache=shared",
+    expected: "file:///C:/work/link/../a%23b.db?mode=ro&cache=shared",
+  },
+};
+
 oracleProperty({
   id: "windows-launch-paths",
-  owns: ["src/server/config/index.ts#launchPath"],
+  owns: [
+    "src/server/config/index.ts#launchPath",
+    "src/server/config/index.ts#sqliteTarget",
+  ],
   law: {
     statement:
-      "Local log paths use the launch directory for same-drive relative paths and its drive for rooted paths. Explicit volumes and link traversal are preserved.",
+      "Local log paths and SQLite file URIs use the launch directory for same-drive relative paths and its drive for rooted paths. Explicit volumes and link traversal are preserved, along with URI escapes and query parameters.",
     authority:
       "Windows drive-relative and rooted path semantics and the BlockyUI standalone launch contract.",
     limits:
       "Windows path handling with a fixed launch directory and no filesystem access.",
   },
   histories: {
-    arbitrary: fc.record({
-      path: fc.constantFrom(...Object.values(paths)),
-      type: fc.constantFrom("csv", "csv-client", "sqlite"),
-    }),
+    arbitrary: fc.oneof(
+      fc.record({
+        path: fc.constantFrom(...Object.values(paths)),
+        type: fc.constantFrom("csv", "csv-client", "sqlite"),
+      }),
+      fc.record({
+        path: fc.constantFrom(...Object.values(uris)),
+        type: fc.constant("sqlite"),
+      }),
+    ),
     fixedSeeds: [1],
     runs: 10,
     fixed: [
+      {
+        name: "root-relative SQLite URI",
+        history: { path: uris.rooted, type: "sqlite" },
+      },
+      {
+        name: "absolute SQLite URI on another drive",
+        history: { path: uris.absolute, type: "sqlite" },
+      },
+      {
+        name: "drive-relative SQLite URI",
+        history: { path: uris.drive, type: "sqlite" },
+      },
+      {
+        name: "linked SQLite URI with query parameters",
+        history: { path: uris.linked, type: "sqlite" },
+      },
       {
         name: "drive-relative SQLite file",
         history: { path: paths.drive, type: "sqlite" },

@@ -9,16 +9,29 @@ import {
 } from "~/server/config/schema";
 
 const filePrefixPattern = /^file:(?:\/\/)?/u;
+const windowsAbsoluteUri = /^file:\/(?:\/|[a-z]:\/)/iu;
+const trailingSlashes = /\/+$/u;
+const uriSuffixPattern = /[?#].*$/u;
 const trailingNewlinePattern = /\r?\n$/u;
 
 let configuration: Promise<Configuration> | undefined;
 
-function launchPath(base: string, path: string) {
+function launchPath(
+  base: string,
+  path: string,
+  format: "path" | "uri" = "path",
+) {
   // Keep link/.. intact until the filesystem follows the link.
   const { root } = parse(path);
   const directory = resolve(base, root);
   const prefix = directory.endsWith(sep) ? directory : directory + sep;
-  return prefix + path.slice(root.length);
+  const rest = path.slice(root.length);
+  if (format === "uri") {
+    const url = pathToFileURL(prefix, { windows: sep === "\\" });
+    url.pathname = url.pathname.replace(trailingSlashes, "/");
+    return url.href + rest.replaceAll(sep, "/");
+  }
+  return prefix + rest;
 }
 
 async function readConfigurationFile(path: string, setting: string) {
@@ -140,10 +153,16 @@ function sqliteTarget(base: string, target: string) {
   if (!target.startsWith("file:")) {
     return target === ":memory:" ? target : launchPath(base, target);
   }
-  if (target.startsWith("file:/") || target.startsWith("file::memory:")) {
+  const absolute =
+    sep === "\\"
+      ? windowsAbsoluteUri.test(target)
+      : target.startsWith("file:/");
+  if (absolute || target.startsWith("file::memory:")) {
     return target;
   }
-  return pathToFileURL(`${base}${sep}`).href + target.slice("file:".length);
+  const suffix = target.match(uriSuffixPattern)?.[0] ?? "";
+  const path = target.slice("file:".length, target.length - suffix.length);
+  return launchPath(base, path, "uri") + suffix;
 }
 
 async function resolveConfiguration() {
