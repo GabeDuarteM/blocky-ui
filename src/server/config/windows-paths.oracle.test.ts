@@ -16,6 +16,22 @@ const paths = {
 };
 
 const uris = {
+  emptyAuthority: {
+    input: "file:///logs/queries.db?mode=ro",
+    expected: "file:///C:/logs/queries.db?mode=ro",
+  },
+  localhost: {
+    input: "file://localhost/logs/queries.db",
+    expected: "file:///C:/logs/queries.db",
+  },
+  otherDrive: {
+    input: "file://localhost/D:/logs/queries.db",
+    expected: "file://localhost/D:/logs/queries.db",
+  },
+  remote: {
+    input: "file://nas/logs/queries.db",
+    expected: "file://nas/logs/queries.db",
+  },
   rooted: {
     input: "file:/logs/queries.db",
     expected: "file:///C:/logs/queries.db",
@@ -67,6 +83,14 @@ oracleProperty({
     fixedSeeds: [1],
     runs: 10,
     fixed: [
+      {
+        name: "rooted SQLite URI with empty authority",
+        history: { path: uris.emptyAuthority, type: "sqlite" },
+      },
+      {
+        name: "rooted SQLite URI with localhost authority",
+        history: { path: uris.localhost, type: "sqlite" },
+      },
       {
         name: "root-relative SQLite URI",
         history: { path: uris.rooted, type: "sqlite" },

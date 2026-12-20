@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
@@ -147,9 +148,9 @@ const sources = {
   uri: {
     env: {
       QUERY_LOG_TYPE: "sqlite",
-      QUERY_LOG_TARGET: "file:/logs.db?mode=ro",
+      QUERY_LOG_TARGET: `${pathToFileURL(join(work, "queries.db")).href}?mode=ro`,
     },
-    expected: "file:/logs.db?mode=ro",
+    expected: "local?mode=ro",
   },
   relativeUri: {
     env: {
@@ -241,7 +242,10 @@ oracleProperty({
         name: "relative client CSV path",
         history: { ...defaults, source: sources.client },
       },
-      { name: "SQLite URI", history: { ...defaults, source: sources.uri } },
+      {
+        name: "absolute SQLite URI",
+        history: { ...defaults, source: sources.uri },
+      },
       {
         name: "relative SQLite URI",
         history: { ...defaults, source: sources.relativeUri },

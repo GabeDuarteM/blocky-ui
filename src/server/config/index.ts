@@ -9,6 +9,7 @@ import {
 } from "~/server/config/schema";
 
 const filePrefixPattern = /^file:(?:\/\/)?/u;
+const localFileAuthority = /^file:\/\/(?:localhost)?(?=\/)/iu;
 const windowsAbsoluteUri = /^file:\/(?:\/|[a-z]:\/)/iu;
 const trailingSlashes = /\/+$/u;
 const uriSuffixPattern = /[?#].*$/u;
@@ -153,15 +154,14 @@ function sqliteTarget(base: string, target: string) {
   if (!target.startsWith("file:")) {
     return target === ":memory:" ? target : launchPath(base, target);
   }
+  const local = target.replace(localFileAuthority, "file:");
   const absolute =
-    sep === "\\"
-      ? windowsAbsoluteUri.test(target)
-      : target.startsWith("file:/");
+    sep === "\\" ? windowsAbsoluteUri.test(local) : target.startsWith("file:/");
   if (absolute || target.startsWith("file::memory:")) {
     return target;
   }
-  const suffix = target.match(uriSuffixPattern)?.[0] ?? "";
-  const path = target.slice("file:".length, target.length - suffix.length);
+  const suffix = local.match(uriSuffixPattern)?.[0] ?? "";
+  const path = local.slice("file:".length, local.length - suffix.length);
   return launchPath(base, path, "uri") + suffix;
 }
 
