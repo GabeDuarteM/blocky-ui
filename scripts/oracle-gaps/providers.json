@@ -370,39 +370,39 @@
     "reason": "A match of the file date pattern always has its named groups.",
     "evidence": "fileDatePattern declares year, month and day groups, and fileDay returns before reading them when the name does not match.",
     "gaps": {
-      "src/server/logs/csv/files.ts#fileDay:optional-chain:91e6efd2229b8e9ab1a6babf": "6d26a0df2b9bd77f2147286f",
-      "src/server/logs/csv/files.ts#fileDay:optional-chain:caa8f60eb213b73492aa6b76": "6d26a0df2b9bd77f2147286f",
-      "src/server/logs/csv/files.ts#fileDay:optional-chain:b788959edc8432d990a43776": "6d26a0df2b9bd77f2147286f"
+      "src/server/logs/csv/files.ts#fileDay:optional-chain:91e6efd2229b8e9ab1a6babf": "9a49da64f55a3159d75a3087",
+      "src/server/logs/csv/files.ts#fileDay:optional-chain:caa8f60eb213b73492aa6b76": "9a49da64f55a3159d75a3087",
+      "src/server/logs/csv/files.ts#fileDay:optional-chain:b788959edc8432d990a43776": "9a49da64f55a3159d75a3087"
     }
   },
   {
     "reason": "A date that rolls over always changes its day or its year.",
     "evidence": "Day overflow moves to a later month with a different day number, and a month outside 1 to 12 moves to another year, so the year or the day check still rejects every impossible date. csv-cache reads a log named after February 30th.",
     "gaps": {
-      "src/server/logs/csv/files.ts#fileDay:binary-swap:5a397b04d84c04d6973eba19": "6d26a0df2b9bd77f2147286f",
-      "src/server/logs/csv/files.ts#fileDay:binary-swap:2a5c7ffef7f034ce76cec6ba": "6d26a0df2b9bd77f2147286f"
+      "src/server/logs/csv/files.ts#fileDay:binary-swap:5a397b04d84c04d6973eba19": "9a49da64f55a3159d75a3087",
+      "src/server/logs/csv/files.ts#fileDay:binary-swap:2a5c7ffef7f034ce76cec6ba": "9a49da64f55a3159d75a3087"
     }
   },
   {
     "reason": "Without a day start, the reader filters whole-day logs by time.",
     "evidence": "The day start only lets the reader skip the time filter for a log that lies entirely inside the range. Without it the reader applies the filter, which keeps every row of such a log.",
     "gaps": {
-      "src/server/logs/csv/files.ts#fileDay:field-drop:b408026392f4e6d4cc58133a": "6d26a0df2b9bd77f2147286f",
-      "src/server/logs/csv/files.ts#fileDay:value-undefined:d760318700afe4e3e028da6d": "6d26a0df2b9bd77f2147286f"
+      "src/server/logs/csv/files.ts#fileDay:field-drop:b408026392f4e6d4cc58133a": "9a49da64f55a3159d75a3087",
+      "src/server/logs/csv/files.ts#fileDay:value-undefined:d760318700afe4e3e028da6d": "9a49da64f55a3159d75a3087"
     }
   },
   {
     "reason": "File system errors are always Error instances.",
     "evidence": "The change only differs for a value that is not an Error but carries code \"ENOENT\". Node's fs promises reject with Error instances, and csv-cache covers both a missing and an unreadable file.",
     "gaps": {
-      "src/server/logs/csv/files.ts#isMissingFile:binary-swap:e8806bc1aea702cee49a05ea": "6d26a0df2b9bd77f2147286f"
+      "src/server/logs/csv/files.ts#isMissingFile:binary-swap:e8806bc1aea702cee49a05ea": "9a49da64f55a3159d75a3087"
     }
   },
   {
     "reason": "The CSV provider sorts the files again before reading them.",
     "evidence": "CsvLogProvider orders the listed files by day and then path, and the per-client provider and the reader sum counts, which do not depend on file order.",
     "gaps": {
-      "src/server/logs/csv/files.ts#listCsvFiles:value-undefined:0b4ce346c750be0698cefbc4": "6d26a0df2b9bd77f2147286f"
+      "src/server/logs/csv/files.ts#listCsvFiles:value-undefined:0b4ce346c750be0698cefbc4": "9a49da64f55a3159d75a3087"
     }
   },
   {

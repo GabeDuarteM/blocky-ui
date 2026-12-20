@@ -1,6 +1,7 @@
 import {
   appendFile,
   lstat,
+  mkdir,
   mkdtemp,
   rename,
   rm,
@@ -401,7 +402,7 @@ oracleProperty({
   ],
   law: {
     statement:
-      "After any sequence of appends, rotations, truncations, replacements, deletions and midnights, a long-lived CSV provider answers query logs, filtered rows, counts, rankings, query types and charts exactly as a fresh read of the directory would. Dated logs name real days, and a range reads the dated logs whose day ends after the range starts. The single-file provider reads the newest undated log only while no dated log exists, a log whose file is gone is skipped, and a file that cannot be opened fails every read that lists it until it is replaced or removed.",
+      "After any sequence of appends, rotations, truncations, replacements, deletions and midnights, a long-lived CSV provider answers query logs, filtered rows, counts, rankings, query types and charts exactly as a fresh read of the directory would, including when its path traverses a symlink before '..'. Dated logs name real days, and a range reads the dated logs whose day ends after the range starts. The single-file provider reads the newest undated log only while no dated log exists, a log whose file is gone is skipped, and a file that cannot be opened fails every read that lists it until it is replaced or removed.",
     authority:
       "Blocky writes and prunes CSV query logs while BlockyUI keeps running, and the dashboard reflects the files as they are now.",
     limits:
@@ -413,6 +414,13 @@ oracleProperty({
     runs: 25,
     bases: 2,
     fixed: [
+      {
+        name: "same filename across a linked directory and its lexical parent",
+        history: [
+          { kind: "append", file: "today", rows: [row] },
+          { kind: "append", file: "yesterday", rows: [row] },
+        ],
+      },
       {
         name: "replacement, truncation and retention deletion",
         history: regression,
@@ -666,8 +674,15 @@ oracleProperty({
   },
   driver: recordErrors(async (plan, observe) => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);
-    const directory = await mkdtemp(join(tmpdir(), "csv-cache-"));
+    const root = await mkdtemp(join(tmpdir(), "csv-cache-"));
     try {
+      const storage = join(root, "storage");
+      const nested = join(storage, "nested");
+      await mkdir(nested, { recursive: true });
+      await symlink(nested, join(root, "link"), "junction");
+      await writeFile(join(root, LOGS.today.name), "");
+      const directory =
+        process.platform === "win32" ? storage : `${root}/link/..`;
       const single = new CsvLogProvider({ directory });
       const client = new CsvClientLogProvider({ directory });
       for (const [index, step] of plan.entries()) {
@@ -675,7 +690,7 @@ oracleProperty({
           clock.mockReturnValue(midnight);
         } else {
           // biome-ignore lint/performance/noAwaitInLoops: Each step changes the directory before the same providers read it again.
-          await apply(directory, step, index);
+          await apply(storage, step, index);
         }
         observe("step", {
           single: await read(single),
@@ -684,7 +699,7 @@ oracleProperty({
       }
     } finally {
       clock.mockRestore();
-      await rm(directory, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
     }
   }),
   check: (_, trace, model) =>
