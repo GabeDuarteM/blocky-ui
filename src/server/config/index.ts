@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { isAbsolute, sep } from "node:path";
+import { parse, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { env } from "~/env";
 import type { Configuration, DatabaseTarget } from "~/server/config/schema";
@@ -15,7 +15,10 @@ let configuration: Promise<Configuration> | undefined;
 
 function launchPath(base: string, path: string) {
   // Keep link/.. intact until the filesystem follows the link.
-  return isAbsolute(path) ? path : `${base}${sep}${path}`;
+  const { root } = parse(path);
+  const directory = resolve(base, root);
+  const prefix = directory.endsWith(sep) ? directory : directory + sep;
+  return prefix + path.slice(root.length);
 }
 
 async function readConfigurationFile(path: string, setting: string) {
