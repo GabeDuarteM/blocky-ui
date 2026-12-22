@@ -3,15 +3,6 @@
   "extends": ["config:recommended"],
   "packageRules": [
     {
-      "matchPackageNames": ["bun"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "enabled": false
-    },
-    {
-      "matchPackageNames": ["bun"],
-      "matchUpdateTypes": ["major"]
-    },
-    {
       "matchDepTypes": ["devDependencies"],
       "automerge": true
     },
