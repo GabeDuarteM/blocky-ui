@@ -1,10 +1,17 @@
 ARG BUILDER_PLATFORM=linux/amd64
 
-FROM --platform=${BUILDER_PLATFORM} node:26-alpine AS deps
+FROM --platform=${BUILDER_PLATFORM} node:26-alpine AS base
 WORKDIR /app
-ARG BUN_VERSION=1.4.2
-RUN apk add --no-cache g++ make python3 \
-  && npm install --global bun@${BUN_VERSION}
+RUN apk add --no-cache g++ make python3
+
+# Keeps Bun's layer cached when package.json changes but its Bun version doesn't.
+FROM base AS bun-version
+COPY package.json ./
+RUN node -p 'require("./package.json").packageManager' > /bun-version
+
+FROM base AS deps
+COPY --from=bun-version /bun-version /bun-version
+RUN npm install --global "$(cat /bun-version)"
 
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile

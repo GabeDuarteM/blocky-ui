@@ -6,22 +6,36 @@ const LOCAL = "blocky-ui.yml";
 const DOCKER = "/config/blocky-ui.yml";
 const CUSTOM = "/custom/dns.yml";
 
-const disk = vi.hoisted(() => new Map<string, string | null>());
+const ENTRIES = ["absent", "file", "directory", "broken link"] as const;
+type Entry = (typeof ENTRIES)[number] | "locked folder";
+
+const disk = vi.hoisted(() => new Map<string, Entry>());
+const denied = vi.hoisted(() => (path: string) => `Permission denied: ${path}`);
 vi.mock("node:fs", async (load) => ({
   ...(await load<typeof import("node:fs")>()),
-  existsSync: (path: string) => disk.has(path),
+  existsSync: (path: string) =>
+    ["file", "directory"].includes(disk.get(path) ?? "absent"),
+  lstatSync: (path: string) => {
+    const entry = disk.get(path) ?? "absent";
+    if (entry === "locked folder") {
+      throw new Error(denied(path));
+    }
+    return entry === "absent" ? undefined : {};
+  },
 }));
 vi.mock("node:fs/promises", async (load) => ({
   ...(await load<typeof import("node:fs/promises")>()),
-  readFile: (path: string) => {
-    const contents = disk.get(path);
-    return typeof contents === "string"
-      ? Promise.resolve(contents)
-      : Promise.reject(new Error("Unreadable"));
-  },
+  readFile: (path: string) =>
+    disk.get(path) === "file"
+      ? Promise.resolve(`servers: {home: {url: "${URLS.get(path)}"}}`)
+      : Promise.reject(new Error("Unreadable")),
 }));
 
-const ENTRIES = ["absent", "file", "directory"] as const;
+const URLS = new Map([
+  [CUSTOM, "http://custom:4000"],
+  [LOCAL, "http://local:4000"],
+  [DOCKER, "http://docker:4000"],
+]);
 const LEGACY = {
   valid: { url: "http://legacy:4000", type: "" },
   invalid: { url: "not a URL", type: "not a provider" },
@@ -39,9 +53,9 @@ oracleProperty({
   owns: ["src/env.js", "src/server/config/index.ts#getConfiguration"],
   law: {
     statement:
-      "BLOCKY_UI_CONFIG selects the YAML file when it is set, and an empty value selects none. Otherwise the file in the project root is used, then the one mounted at /config. A selected path that cannot be read is an error naming that path. The deprecated environment variables apply only when no file is selected, and are otherwise ignored even if invalid.",
+      "BLOCKY_UI_CONFIG selects the YAML file when it is set, and an empty value selects none. Otherwise the file in the project root is used, then the one mounted at /config. A selected path that cannot be read is an error naming that path. That includes a default path that is a broken link, or that sits in a folder Blocky UI may not open, since skipping it would also skip the admin password written there. The deprecated environment variables apply only when no file is selected, and are otherwise ignored even if invalid.",
     authority:
-      "The configuration paths in blocky-ui.example.yml, and the environment-variable deprecation notice in CHANGELOG.md.",
+      "The configuration paths in blocky-ui.example.yml, and the environment-variable deprecation notice in CHANGELOG.md. Broken links and closed folders come from the admin password's security review, 2026-12-22.",
     limits:
       "An in-memory disk and one server. The Docker image's working directory is not covered.",
   },
@@ -49,7 +63,7 @@ oracleProperty({
     arbitrary: fc.record({
       setting: fc.constantFrom(undefined, "", CUSTOM, "/missing.yml"),
       local: fc.constantFrom(...ENTRIES),
-      docker: fc.constantFrom(...ENTRIES),
+      docker: fc.constantFrom(...ENTRIES, "locked folder"),
       legacy: fc.constantFrom("valid", "invalid"),
     }),
     fixedSeeds: [1],
@@ -84,6 +98,18 @@ oracleProperty({
         history: { ...nothing, docker: "directory" },
       },
       {
+        name: "broken link in the project root",
+        history: { ...nothing, local: "broken link", docker: "file" },
+      },
+      {
+        name: "broken link at the Docker mount",
+        history: { ...nothing, docker: "broken link" },
+      },
+      {
+        name: "Docker mount in a folder that can't be opened",
+        history: { ...nothing, docker: "locked folder" },
+      },
+      {
         name: "default file ignores invalid deprecated settings",
         history: { ...nothing, local: "file", legacy: "invalid" },
       },
@@ -91,40 +117,31 @@ oracleProperty({
     ],
   },
   model: ({ setting, local, docker, legacy }) => {
-    const files = [
-      { path: CUSTOM, entry: "file", url: "http://custom:4000" },
-      { path: LOCAL, entry: local, url: "http://local:4000" },
-      { path: DOCKER, entry: docker, url: "http://docker:4000" },
+    const defaults = [
+      { path: LOCAL, entry: local },
+      { path: DOCKER, entry: docker },
     ];
     const selected =
-      setting ??
-      files.find(({ path, entry }) => path !== CUSTOM && entry !== "absent")
-        ?.path;
+      setting ?? defaults.find(({ entry }) => entry !== "absent")?.path;
     if (!selected) {
       return legacy === "valid"
         ? LEGACY.valid.url
         : "Invalid environment variables";
     }
-    const file = files.find(({ path }) => path === selected);
-    return file?.entry === "file"
-      ? file.url
+    const files = [...defaults, { path: CUSTOM, entry: "file" }];
+    const found = files.find(({ path }) => path === selected)?.entry;
+    if (found === "locked folder") {
+      return denied(selected);
+    }
+    return found === "file"
+      ? URLS.get(selected)
       : `Cannot read the file configured by BLOCKY_UI_CONFIG (${selected})`;
   },
   driver: async ({ setting, local, docker, legacy }, observe) => {
     disk.clear();
-    const write = (
-      path: string,
-      host: string,
-      entry: (typeof ENTRIES)[number],
-    ) => {
-      if (entry !== "absent") {
-        const contents = `servers: {home: {url: "http://${host}:4000"}}`;
-        disk.set(path, entry === "file" ? contents : null);
-      }
-    };
-    write(LOCAL, "local", local);
-    write(DOCKER, "docker", docker);
-    write(CUSTOM, "custom", "file");
+    disk.set(LOCAL, local);
+    disk.set(DOCKER, docker);
+    disk.set(CUSTOM, "file");
 
     vi.stubEnv("BLOCKY_UI_CONFIG", setting);
     vi.stubEnv("BLOCKY_API_URL", LEGACY[legacy].url);
@@ -152,6 +169,13 @@ oracleProperty({
       name: "default file ignored",
       law: "configuration-location",
       history: { fixed: "Docker mount" },
+      corrupt: (trace) =>
+        trace.map((item) => ({ ...item, value: LEGACY.valid.url })),
+    },
+    {
+      name: "a folder that can't be opened counts as no file",
+      law: "configuration-location",
+      history: { fixed: "Docker mount in a folder that can't be opened" },
       corrupt: (trace) =>
         trace.map((item) => ({ ...item, value: LEGACY.valid.url })),
     },

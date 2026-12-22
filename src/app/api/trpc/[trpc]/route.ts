@@ -4,18 +4,31 @@ import type { NextRequest } from "next/server";
 import { env } from "~/env";
 import { appRouter } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
+import { isAuthenticated } from "~/server/auth";
+
+// Responses depend on the session cookie, so a shared cache must never keep
+// one and hand it to someone else.
+const noStore = { "cache-control": "private, no-store" };
 
 const createContext = async (req: NextRequest) =>
   createTRPCContext({
     headers: req.headers,
   });
 
-function handler(req: NextRequest) {
+async function handler(req: NextRequest) {
+  if (!(await isAuthenticated())) {
+    return Response.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: noStore },
+    );
+  }
+
   return fetchRequestHandler({
     endpoint: "/api/trpc",
     req,
     router: appRouter,
     createContext: () => createContext(req),
+    responseMeta: () => ({ headers: noStore }),
     onError({ path, error }) {
       if (
         env.NODE_ENV === "development" ||

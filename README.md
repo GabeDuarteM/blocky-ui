@@ -57,7 +57,6 @@ services:
       - ./blocky/config.yml:/app/config.yml
       - /etc/localtime:/etc/localtime:ro
     ports:
-      - 4000:4000
       - 53:53/udp
 ```
 
@@ -71,6 +70,16 @@ docker run -d \
   -v "$(pwd)/blocky-ui.yml:/config/blocky-ui.yml" \
   ghcr.io/gabeduartem/blocky-ui:latest
 ```
+
+### Password protection
+
+BlockyUI has no login by default. To ask for a password, add the `auth` block from [blocky-ui.example.yml](blocky-ui.example.yml) to your config and restart BlockyUI.
+
+Blocky's own API has no login, so anyone who can reach its port (usually 4000) can skip the password. In Docker, don't publish that port. On a native install, set Blocky's [`ports.http`](https://0xerr0r.github.io/blocky/latest/configuration/#ports-addresses-configuration) to `127.0.0.1:4000`, so only the same machine can reach it. If you set `ports.https`, that port serves the same API.
+
+If BlockyUI is reachable from the internet, also use a strong password and put it behind an HTTPS reverse proxy. Only expose the proxy, not BlockyUI's own port (3000).
+
+Make sure the proxy forwards the original `Host` header, otherwise logging in fails. It should also send `X-Forwarded-Proto: https`, so BlockyUI knows to keep the login cookie HTTPS-only.
 
 ### Statistics and query logs
 

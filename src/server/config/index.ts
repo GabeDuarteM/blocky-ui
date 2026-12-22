@@ -104,12 +104,15 @@ async function loadConfiguration(): Promise<Configuration> {
         ),
       );
 
-    const [servers, logSources] = await Promise.all([
+    const [servers, logSources, auth] = await Promise.all([
       resolveFieldFiles("servers", "headers"),
       resolveFieldFiles("logSources", "target"),
+      config.auth === undefined
+        ? undefined
+        : resolveFileValues(config.auth, ["auth"], isRaw),
     ]);
 
-    return parseConfiguration({ ...config, servers, logSources });
+    return parseConfiguration({ ...config, servers, logSources, auth });
   }
 
   const configuredSource = env.QUERY_LOG_TYPE

@@ -2,6 +2,10 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = "http://127.0.0.1:3101";
+const passwordURL = "http://127.0.0.1:3102";
+const passwordConfig = fileURLToPath(
+  new URL("./e2e/password.yml", import.meta.url),
+);
 const serverPath = fileURLToPath(new URL("./e2e/server.js", import.meta.url));
 
 export default defineConfig({
@@ -38,6 +42,11 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "password",
+      testMatch: "password.spec.ts",
+      use: { ...devices["Desktop Chrome"], baseURL: passwordURL },
+    },
+    {
       name: "dashboard-chromium",
       testMatch: "dashboard.spec.ts",
       use: { ...devices["Desktop Chrome"] },
@@ -50,26 +59,33 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: "dashboard.spec.ts",
+      testIgnore: ["dashboard.spec.ts", "password.spec.ts"],
       dependencies: ["dashboard-mobile-chromium"],
       fullyParallel: true,
       use: { ...devices["Desktop Chrome"] },
     },
     {
       name: "mobile-chromium",
-      testIgnore: "dashboard.spec.ts",
+      testIgnore: ["dashboard.spec.ts", "password.spec.ts"],
       dependencies: ["dashboard-mobile-chromium"],
       fullyParallel: true,
       use: { ...devices["Pixel 7"] },
     },
   ],
-  webServer: {
-    command: `node "${serverPath}" start --hostname 127.0.0.1 --port 3101`,
-    url: baseURL,
-    env: {
-      DEMO_MODE: "true",
-      BLOCKY_UI_CONFIG: "",
-      BLOCKY_API_URL: "http://blocky.test",
+  webServer: [
+    {
+      command: `node "${serverPath}" start --hostname 127.0.0.1 --port 3101`,
+      url: baseURL,
+      env: {
+        DEMO_MODE: "true",
+        BLOCKY_UI_CONFIG: "",
+        BLOCKY_API_URL: "http://blocky.test",
+      },
     },
-  },
+    {
+      command: `node "${serverPath}" start --hostname 127.0.0.1 --port 3102`,
+      url: passwordURL,
+      env: { BLOCKY_UI_CONFIG: passwordConfig },
+    },
+  ],
 });

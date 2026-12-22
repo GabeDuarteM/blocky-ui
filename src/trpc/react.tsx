@@ -18,6 +18,7 @@ import {
   DEMO_SERVER_COUNT_HEADER,
 } from "~/demo/config";
 import type { AppRouter } from "./app-router";
+import { redirectOnUnauthorized } from "./redirect-on-unauthorized";
 
 const createQueryClient = () =>
   new QueryClient({ defaultOptions: { queries: { staleTime: 30 * 1000 } } });
@@ -66,6 +67,9 @@ export function TRPCReactProvider({
           httpBatchStreamLink({
             transformer: SuperJSON,
             url: `${getBaseUrl()}/api/trpc`,
+            fetch: redirectOnUnauthorized(fetch, (path) =>
+              window.location.assign(path),
+            ),
             headers: () => {
               const headers = new Headers();
               if (demoConfiguration) {
