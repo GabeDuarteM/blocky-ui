@@ -1,7 +1,8 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Lock } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { login } from "~/app/login/actions";
 import {
   InputGroup,
@@ -12,6 +13,10 @@ import {
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, undefined);
+  const queryClient = useQueryClient();
+
+  // Logging out doesn't reload the page, so the dashboard's data is still cached.
+  useEffect(() => queryClient.clear(), [queryClient]);
 
   return (
     <form action={action} className="flex w-full max-w-sm flex-col gap-2">
