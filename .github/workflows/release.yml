@@ -98,7 +98,6 @@ jobs:
       - run: bun run build
       - name: Package server and static files
         run: |
-          bun build scripts/binaries/launcher.ts --target=bun --outfile=launcher.js
           tar -czf app.tar.gz --exclude='.env*' --exclude='node_modules/@img/sharp-*' \
             public .next/static scripts/binaries/on-disconnect.ts -C .next/standalone .
       - uses: actions/upload-artifact@v7
@@ -107,7 +106,7 @@ jobs:
           path: |
             app.tar.gz
             package.json
-            launcher.js
+            scripts/binaries/launcher.ts
             scripts/binaries/check.ts
           retention-days: 1
           compression-level: 0
@@ -143,7 +142,7 @@ jobs:
       - name: Compile executable
         shell: bash
         run: |
-          bun build launcher.js --compile --target=bun-${{ matrix.target }} \
+          bun build scripts/binaries/launcher.ts --compile --target=bun-${{ matrix.target }} \
             --asset=app.tar.gz --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile="$BINARY"
       - name: Check the executable
         if: ${{ !startsWith(matrix.target, 'freebsd-') && !endsWith(matrix.target, '-musl') }}

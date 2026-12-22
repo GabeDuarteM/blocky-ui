@@ -4,8 +4,7 @@ import { mkdirSync, mkdtempDisposableSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Subprocess } from "bun";
-import { Archive, embeddedFiles, spawn, write } from "bun";
-import { env } from "../../src/env.js";
+import { Archive, embeddedFiles, spawn } from "bun";
 
 function dataHome() {
   // biome-ignore lint/style/noProcessEnv: The operating system sets these.
@@ -36,18 +35,13 @@ async function launch() {
   }
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
-  process.on("SIGHUP", shutdown);
 
   const root = resolve(dataHome(), "blocky-ui");
   mkdirSync(root, { recursive: true, mode: 0o700 });
   using directory = mkdtempDisposableSync(join(root, "server-"));
-  const app = new Archive(bundle);
-  for (const [name, file] of await app.files()) {
-    // biome-ignore lint/performance/noAwaitInLoops: A shutdown signal must stop extraction between files.
-    await write(join(directory.path, name), file);
-    if (process.exitCode) {
-      return;
-    }
+  await new Archive(bundle).extract(directory.path);
+  if (process.exitCode) {
+    return;
   }
 
   server = spawn(
@@ -61,14 +55,13 @@ async function launch() {
     ],
     {
       cwd: directory.path,
-      // On Windows the child needs to outlive the launcher to finish cleanup.
-      detached: process.platform === "win32",
+      // Closing the terminal must not stop the server before it removes its files, or stop it at all under nohup.
+      detached: true,
       env: {
         // biome-ignore lint/style/noProcessEnv: The child inherits the caller’s environment.
         ...process.env,
         BUN_BE_BUN: "1",
         BLOCKY_UI_INSTANCE: directory.path,
-        BLOCKY_UI_CONFIG: env.BLOCKY_UI_CONFIG ?? "",
         BLOCKY_UI_CWD: process.cwd(),
       },
       stdout: "inherit",

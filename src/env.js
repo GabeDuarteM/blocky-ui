@@ -1,10 +1,14 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 
 const configPath =
   process.env.BLOCKY_UI_CONFIG ??
-  ["blocky-ui.yml", "/config/blocky-ui.yml"].find((path) => existsSync(path));
+  [
+    join(process.env.BLOCKY_UI_CWD ?? "", "blocky-ui.yml"),
+    "/config/blocky-ui.yml",
+  ].find((path) => existsSync(path));
 const legacyEnv = configPath ? undefined : process.env;
 
 export const env = createEnv({

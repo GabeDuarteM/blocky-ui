@@ -5,10 +5,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { sleep, spawn, write } from "bun";
 
-const base = "http://127.0.0.1:3001";
 const stylesheet = /\/_next\/static\/[^"]+\.css/u;
 
-async function waitForPage(server: ReturnType<typeof spawn>) {
+async function waitForPage(server: ReturnType<typeof spawn>, base: string) {
   for (
     let attempt = 0;
     attempt < 60 && server.exitCode === null;
@@ -25,10 +24,12 @@ async function waitForPage(server: ReturnType<typeof spawn>) {
 }
 
 async function check(
+  port: string,
   settings: Record<string, string>,
   procedure: string,
   expected: string,
 ) {
+  const base = `http://127.0.0.1:${port}`;
   const server = spawn([process.execPath], {
     env: {
       // biome-ignore lint/style/noProcessEnv: The executable inherits the system environment.
@@ -37,14 +38,14 @@ async function check(
       // Bun turns WebAssembly SIMD off on CPUs without AVX, which many routers and older PCs lack.
       BUN_JSC_useWasmSIMD: "false",
       HOSTNAME: "127.0.0.1",
-      PORT: "3001",
+      PORT: port,
       ...settings,
     },
     stdout: "inherit",
     stderr: "inherit",
   });
   try {
-    const page = await waitForPage(server);
+    const page = await waitForPage(server, base);
     const css = page.match(stylesheet)?.[0];
     if (!(css && (await fetch(base + css)).ok)) {
       throw new Error("The dashboard has no styles");
@@ -72,5 +73,16 @@ logSources: {default: {type: sqlite, target: check.db}}
 `,
 );
 
-await check({ BLOCKY_UI_CONFIG: "check.yml" }, "logs.count", '"totalCount":1,');
-await check({ DEMO_MODE: "true" }, "servers.blockingStatus", '"enabled":true');
+// On Windows a stopped server can hold its port a little longer, so each check gets its own.
+await check(
+  "3001",
+  { BLOCKY_UI_CONFIG: "check.yml" },
+  "logs.count",
+  '"totalCount":1,',
+);
+await check(
+  "3002",
+  { DEMO_MODE: "true" },
+  "servers.blockingStatus",
+  '"enabled":true',
+);

@@ -139,7 +139,7 @@ async function loadConfiguration(): Promise<Configuration> {
 
 async function resolveConfiguration() {
   const config = await loadConfiguration();
-  if (launchDirectory && !config.demoMode) {
+  if (launchDirectory) {
     const base = pathToFileURL(`${launchDirectory}/`);
     for (const source of Object.values(config.logSources)) {
       if (source.type === "sqlite" && source.target.startsWith("file:")) {
