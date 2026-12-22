@@ -2,9 +2,13 @@
 
 // Each release executable runs this with its own Bun, because FreeBSD and Alpine have no Node.js or Bun in CI.
 
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { sleep, spawn, write } from "bun";
 
+const folder = mkdtempSync(join(tmpdir(), "blocky-check-"));
 const stylesheet = /\/_next\/static\/[^"]+\.css/u;
 
 async function waitForPage(server: ReturnType<typeof spawn>, base: string) {
@@ -31,6 +35,7 @@ async function check(
 ) {
   const base = `http://127.0.0.1:${port}`;
   const server = spawn([process.execPath], {
+    cwd: folder,
     env: {
       // biome-ignore lint/style/noProcessEnv: The executable inherits the system environment.
       ...process.env,
@@ -64,25 +69,20 @@ async function check(
   }
 }
 
-using db = new DatabaseSync("check.db");
-db.exec("CREATE TABLE IF NOT EXISTS log_entries AS SELECT 1");
+using db = new DatabaseSync(join(folder, "check.db"));
+db.exec("CREATE TABLE log_entries AS SELECT 1");
 await write(
-  "check.yml",
+  join(folder, "blocky-ui.yml"),
   `servers: {default: {url: "http://127.0.0.1:4000", logs: {source: default}}}
 logSources: {default: {type: sqlite, target: check.db}}
 `,
 );
 
 // On Windows a stopped server can hold its port a little longer, so each check gets its own.
-await check(
-  "3001",
-  { BLOCKY_UI_CONFIG: "check.yml" },
-  "logs.count",
-  '"totalCount":1,',
-);
+await check("3001", {}, "logs.count", '"totalCount":1,');
 await check(
   "3002",
-  { DEMO_MODE: "true" },
+  { BLOCKY_UI_CONFIG: "", DEMO_MODE: "true" },
   "servers.blockingStatus",
   '"enabled":true',
 );
