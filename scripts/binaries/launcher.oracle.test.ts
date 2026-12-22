@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   symlinkSync,
   watch,
   writeFileSync,
@@ -91,12 +92,17 @@ beforeAll(() => {
 });
 afterAll(() => build.remove());
 
+const yaml = {
+  token: "contents of token",
+  logs: "contents of database?mode=ro",
+};
 const sources = {
   config: {
+    ...yaml,
+    file: "my config.yml",
     env: { BLOCKY_UI_CONFIG: "my config.yml" },
-    token: "contents of token",
-    logs: "contents of database?mode=ro",
   },
+  defaultConfig: { ...yaml, file: "blocky-ui.yml", env: {} },
   mysql: {
     env: { QUERY_LOG_TYPE: "mysql", QUERY_LOG_TARGET: "mysql://db/logs" },
     logs: "mysql://db/logs",
@@ -177,6 +183,10 @@ oracleProperty({
         history: defaults,
       },
       {
+        name: "blocky-ui.yml in the launch folder",
+        history: { ...defaults, source: sources.defaultConfig },
+      },
+      {
         name: "service account with a linked data directory",
         history: { ...defaults, customData: true },
       },
@@ -236,7 +246,7 @@ oracleProperty({
   },
   reached: ({ status, signal, source }) => [
     ...(status && signal !== "SIGKILL" ? ["failed"] : []),
-    ...(source === sources.config ? ["configured"] : []),
+    ...("file" in source ? ["configured"] : []),
   ],
   model: ({ host, port, status, source, signal }) => [
     JSON.stringify({
@@ -262,8 +272,11 @@ oracleProperty({
       mkdirSync(storage);
       symlinkSync(storage, data, "junction");
     }
-    if (source === sources.config) {
-      writeFileSync(join(work, source.env.BLOCKY_UI_CONFIG), configYaml);
+    using cleanup = new DisposableStack();
+    if ("file" in source) {
+      const path = join(work, source.file);
+      writeFileSync(path, configYaml);
+      cleanup.defer(() => rmSync(path));
     }
     const result = spawnSync(executable, [], {
       cwd: work,

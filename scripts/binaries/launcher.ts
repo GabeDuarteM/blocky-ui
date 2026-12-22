@@ -5,6 +5,7 @@ import { constants, homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Subprocess } from "bun";
 import { Archive, embeddedFiles, spawn, write } from "bun";
+import { env } from "../../src/env.js";
 
 function dataHome() {
   // biome-ignore lint/style/noProcessEnv: The operating system sets these.
@@ -67,6 +68,8 @@ async function launch() {
         ...process.env,
         BUN_BE_BUN: "1",
         BLOCKY_UI_INSTANCE: directory.path,
+        // The server runs from another folder, so it can't find blocky-ui.yml by itself.
+        BLOCKY_UI_CONFIG: env.BLOCKY_UI_CONFIG ?? "",
         BLOCKY_UI_CWD: process.cwd(),
       },
       stdout: "inherit",
