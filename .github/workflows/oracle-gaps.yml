@@ -23,6 +23,8 @@ jobs:
             script: test:oracle-gaps:statistics
           - suite: policy
             script: test:oracle-gaps:policy
+          - suite: auth
+            script: test:oracle-gaps:auth
     steps:
       - uses: actions/checkout@v7
         with:
