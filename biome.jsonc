@@ -49,6 +49,16 @@
   "overrides": [
     {
       "includes": [
+        "src/server/**",
+        "src/app/**",
+        "scripts/binaries/**",
+        "!**/*.test.*",
+        "!**/__tests__/**",
+      ],
+      "linter": { "rules": { "style": { "noProcessEnv": "error" } } },
+    },
+    {
+      "includes": [
         "**/*.jsonc",
         "**/{tsconfig,jsconfig}.json",
         "**/tsconfig.*.json",

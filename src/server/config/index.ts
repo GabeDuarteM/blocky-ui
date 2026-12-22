@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { env } from "~/env";
 import type { Configuration, DatabaseTarget } from "~/server/config/schema";
 import {
@@ -9,11 +11,21 @@ import {
 const filePrefixPattern = /^file:(?:\/\/)?/u;
 const trailingNewlinePattern = /\r?\n$/u;
 
+// biome-ignore lint/style/noProcessEnv: The standalone launcher sets this because its server runs from another folder. It is not a user setting.
+const launchDirectory = process.env.BLOCKY_UI_CWD;
+
 let configuration: Promise<Configuration> | undefined;
+
+function launchPath(path: string) {
+  // Without turbopackIgnore, Next.js copies this folder's source files into the build.
+  return launchDirectory
+    ? resolve(/* turbopackIgnore: true */ launchDirectory, path)
+    : path;
+}
 
 async function readConfigurationFile(path: string, setting: string) {
   try {
-    return await readFile(path, "utf8");
+    return await readFile(launchPath(path), "utf8");
   } catch {
     // biome-ignore lint/style/useErrorCause: Source errors may expose configuration secrets.
     throw new Error(`Cannot read the file configured by ${setting}`);
@@ -128,7 +140,26 @@ async function loadConfiguration(): Promise<Configuration> {
   });
 }
 
+async function resolveConfiguration() {
+  const config = await loadConfiguration();
+  if (launchDirectory) {
+    const base = pathToFileURL(`${launchDirectory}/`);
+    for (const source of Object.values(config.logSources)) {
+      if (source.type === "sqlite" && source.target.startsWith("file:")) {
+        source.target = new URL(source.target, base).href;
+      } else if (
+        source.type === "sqlite" ||
+        source.type === "csv" ||
+        source.type === "csv-client"
+      ) {
+        source.target = launchPath(source.target);
+      }
+    }
+  }
+  return config;
+}
+
 export function getConfiguration(): Promise<Configuration> {
-  configuration ??= loadConfiguration();
+  configuration ??= resolveConfiguration();
   return configuration;
 }

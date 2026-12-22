@@ -1,4 +1,5 @@
 import { lstatSync } from "node:fs";
+import { join } from "node:path";
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 
@@ -6,9 +7,10 @@ import { z } from "zod";
 // would skip the whole file, and the dashboard would run without its password.
 const configPath =
   process.env.BLOCKY_UI_CONFIG ??
-  ["blocky-ui.yml", "/config/blocky-ui.yml"].find((path) =>
-    lstatSync(path, { throwIfNoEntry: false }),
-  );
+  [
+    join(process.env.BLOCKY_UI_CWD ?? "", "blocky-ui.yml"),
+    "/config/blocky-ui.yml",
+  ].find((path) => lstatSync(path, { throwIfNoEntry: false }));
 const legacyEnv = configPath ? undefined : process.env;
 
 export const env = createEnv({
@@ -18,6 +20,7 @@ export const env = createEnv({
    */
   server: {
     BLOCKY_UI_CONFIG: z.string().optional(),
+    // Environment flags for app settings are deprecated. Add new settings to the YAML config selected by BLOCKY_UI_CONFIG.
     QUERY_LOG_TYPE: z
       .enum([
         "mysql",

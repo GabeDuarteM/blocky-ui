@@ -1,6 +1,10 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "entry": [
+    "scripts/binaries/__tests__/fake-next-server.ts",
+    "scripts/binaries/check.ts",
+    "scripts/binaries/launcher.ts",
+    "scripts/binaries/on-disconnect.ts",
     "scripts/bombadil/spec.ts",
     "scripts/bombadil/explore.ts",
     "scripts/bombadil/walk.ts",

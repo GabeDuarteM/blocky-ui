@@ -16,16 +16,14 @@ env:
   DOCKERHUB_IMAGE: gabrielduartem/blocky-ui
 
 jobs:
-  release:
-    name: Changesets
+  prepare:
+    name: Prepare release
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.changesets.outputs.published }}
-      publishedPackages: ${{ steps.changesets.outputs.published-packages }}
+      mode: ${{ steps.plan.outputs.mode }}
     permissions:
       checks: write
       contents: write
-      packages: write
       pull-requests: write
 
     steps:
@@ -40,13 +38,17 @@ jobs:
       - name: Install Dependencies
         run: bun install
 
+      - name: Determine release mode
+        id: plan
+        uses: changesets/action/select-mode@v2
+
       - name: Create Release Pull Request
+        if: steps.plan.outputs.mode == 'version'
         id: changesets
-        uses: changesets/action@v2
+        uses: changesets/action/version@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          version-script: bun run release:version
-          publish-script: bun changeset publish
+          script: bun run release:version
           commit-message: "chore: update versions"
           pr-title: "Release new version"
 
@@ -81,12 +83,131 @@ jobs:
               -f 'output[summary]=CI is not required for the Changesets version bump and release notes.'
           fi
 
+  standalone:
+    name: Build standalone dashboard
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project
+      - run: bun run build
+      - name: Package server and static files
+        run: |
+          tar -czf app.tar.gz --exclude='.env*' --exclude='node_modules/@img/sharp-*' \
+            public .next/static scripts/binaries/on-disconnect.ts -C .next/standalone .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone
+          path: |
+            app.tar.gz
+            package.json
+            scripts/binaries/launcher.ts
+            scripts/binaries/check.ts
+          compression-level: 0
+
+  binary:
+    name: Package ${{ matrix.target }}
+    needs: standalone
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-26.04-arm }
+          - { target: linux-x64-musl, runner: ubuntu-latest }
+          - { target: linux-arm64-musl, runner: ubuntu-26.04-arm }
+          - { target: darwin-x64, runner: macos-26-intel }
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: windows-x64, runner: windows-latest }
+          - { target: windows-arm64, runner: windows-11-arm }
+          - { target: freebsd-x64, runner: ubuntu-latest }
+          - { target: freebsd-arm64, runner: ubuntu-latest }
+    env:
+      BINARY: blocky-ui-${{ matrix.target }}${{ startsWith(matrix.target, 'windows-') && '.exe' || '' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: standalone
+      - uses: oven-sh/setup-bun@v2
+      - name: Compile executable
+        shell: bash
+        run: |
+          bun build scripts/binaries/launcher.ts --compile --target=bun-${{ matrix.target }} \
+            --asset=app.tar.gz --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile="$BINARY"
+      - name: Check the executable
+        if: ${{ !startsWith(matrix.target, 'freebsd-') && !endsWith(matrix.target, '-musl') }}
+        shell: bash
+        run: BUN_BE_BUN=1 "./$BINARY" scripts/binaries/check.ts
+      - name: Check the executable on Alpine
+        if: endsWith(matrix.target, '-musl')
+        run: |
+          docker run --rm -v "$PWD:/app" -w /app -e BUN_BE_BUN=1 alpine:3.25 \
+            sh -c 'apk add -q libstdc++ && "./$1" scripts/binaries/check.ts' -- "$BINARY"
+      - name: Check the executable on FreeBSD
+        if: startsWith(matrix.target, 'freebsd-')
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: "15.2"
+          arch: ${{ endsWith(matrix.target, '-arm64') && 'aarch64' || '' }}
+          copyback: false
+          run: BUN_BE_BUN=1 "./${{ env.BINARY }}" scripts/binaries/check.ts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BINARY }}
+          path: ${{ env.BINARY }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: binary
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.changesets.outputs.published }}
+      publishedPackages: ${{ steps.changesets.outputs.published-packages }}
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-project
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blocky-ui-*
+          path: binaries
+          merge-multiple: true
+      - name: Publish with Changesets
+        id: changesets
+        uses: changesets/action/publish@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: bun changeset publish
+
       - name: Format GitHub release notes
         if: steps.changesets.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
         run: bun run release:format
+
+      - name: Attach binaries to the release
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
+        run: |
+          version=$(jq -er '.[0].version' <<< "$PUBLISHED_PACKAGES")
+          gh release upload "v$version" binaries/* --clobber
 
   publish-docker:
     name: Publish Docker Images
@@ -127,7 +248,7 @@ jobs:
     needs:
       - release
       - publish-docker
-    if: ${{ always() && needs.release.outputs.published == 'true' && needs.publish-docker.result == 'failure' }}
+    if: ${{ always() && needs.release.outputs.published == 'true' && needs.publish-docker.result != 'success' }}
     permissions:
       contents: write
 

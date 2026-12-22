@@ -1,4 +1,4 @@
-import { HttpResponse, http } from "msw";
+import { getResponse, HttpResponse, http } from "msw";
 import { DEMO_SERVER_ID_HEADER } from "~/demo/config";
 import { env } from "~/env";
 
@@ -41,7 +41,7 @@ function getBlockingState(request: Request): BlockingState {
   return state;
 }
 
-export const handlers = [
+const handlers = [
   http.get(`${env.BLOCKY_API_URL}/api/blocking/status`, ({ request }) => {
     const blockingState = getBlockingState(request);
     let remainingSeconds = blockingState.autoEnableInSec;
@@ -214,3 +214,8 @@ export const handlers = [
     });
   }),
 ];
+
+export async function mockBlockyApi(request: Request) {
+  const response = await getResponse(handlers, request);
+  return response ?? new HttpResponse(null, { status: 404 });
+}

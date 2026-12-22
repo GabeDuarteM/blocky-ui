@@ -27,6 +27,10 @@ function createDemoScenario(count: DemoServerCount) {
 
   return {
     configuration,
+    async fetch(request: Request) {
+      const { mockBlockyApi } = await import("~/mocks/handlers");
+      return mockBlockyApi(request);
+    },
     logs: createLogCoordinator(
       configuration,
       async () => new DemoLogProvider(),
