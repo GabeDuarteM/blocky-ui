@@ -1,8 +1,6 @@
 /// <reference types="bun-types/bun" />
 
-// Checks a release executable on the system it was built for. FreeBSD and Alpine
-// have no Node.js or Bun there, so the executable runs this file with its own Bun:
-// BUN_BE_BUN=1 ./blocky-ui-linux-x64 scripts/binaries/check.ts
+// Each release executable runs this with its own Bun, because FreeBSD and Alpine have no Node.js or Bun in CI.
 
 import { DatabaseSync } from "node:sqlite";
 import { sleep, spawn, write } from "bun";

@@ -43,7 +43,7 @@ async function launch() {
   using directory = mkdtempDisposableSync(join(root, "server-"));
   const app = new Archive(bundle);
   for (const [name, file] of await app.files()) {
-    // biome-ignore lint/performance/noAwaitInLoops: Opening the full dashboard at once can exceed the file descriptor limit.
+    // biome-ignore lint/performance/noAwaitInLoops: A shutdown signal must stop extraction between files.
     await write(join(directory.path, name), file);
     if (process.exitCode) {
       return;
@@ -68,7 +68,6 @@ async function launch() {
         ...process.env,
         BUN_BE_BUN: "1",
         BLOCKY_UI_INSTANCE: directory.path,
-        // The server runs from another folder, so it can't find blocky-ui.yml by itself.
         BLOCKY_UI_CONFIG: env.BLOCKY_UI_CONFIG ?? "",
         BLOCKY_UI_CWD: process.cwd(),
       },

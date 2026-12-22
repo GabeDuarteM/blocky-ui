@@ -50,7 +50,7 @@ beforeAll(() => {
   }
   execFileSync("bun", [
     "build",
-    "scripts/binaries/__tests__/server.ts",
+    "scripts/binaries/__tests__/fake-next-server.ts",
     "--target=bun",
     "--outfile",
     join(cwd, "server.js"),

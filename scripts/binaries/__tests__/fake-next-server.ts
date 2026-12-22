@@ -1,7 +1,3 @@
-// Replaces the Next.js server in the launcher tests, which would otherwise need a
-// full build. It prints what the launcher gave it, then exits with EXIT_CODE or
-// sends SHUTDOWN_SIGNAL to the launcher and waits to be stopped.
-
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { getConfiguration } from "~/server/config";
