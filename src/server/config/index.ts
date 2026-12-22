@@ -77,7 +77,7 @@ async function loadConfiguration(): Promise<Configuration> {
   if (env.BLOCKY_UI_CONFIG) {
     const contents = await readConfigurationFile(
       env.BLOCKY_UI_CONFIG,
-      "BLOCKY_UI_CONFIG",
+      `BLOCKY_UI_CONFIG (${env.BLOCKY_UI_CONFIG})`,
     );
     const { config, isRaw } = parseConfigurationYaml(contents);
 

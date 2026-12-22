@@ -45,8 +45,6 @@ services:
       - blocky
     ports:
       - 3000:3000
-    environment:
-      BLOCKY_UI_CONFIG: /config/blocky-ui.yml
     volumes:
       - ./blocky-ui.yml:/config/blocky-ui.yml
 
@@ -70,7 +68,6 @@ Then visit `http://localhost:3000` to access BlockyUI.
 ```bash
 docker run -d \
   -p 3000:3000 \
-  -e BLOCKY_UI_CONFIG=/config/blocky-ui.yml \
   -v "$(pwd)/blocky-ui.yml:/config/blocky-ui.yml" \
   ghcr.io/gabeduartem/blocky-ui:latest
 ```
@@ -96,11 +93,10 @@ cd blocky-ui
 bun install
 ```
 
-3. Copy the configuration files and edit `blocky-ui.yml` for your setup:
+3. Copy the example configuration and edit `blocky-ui.yml` for your setup:
 
 ```bash
 cp blocky-ui.example.yml blocky-ui.yml
-cp .env.example .env
 ```
 
 4. Start the development server:

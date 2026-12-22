@@ -20,6 +20,8 @@ yarn-debug.log*
 yarn-error.log*
 .bun-debug.log*
 
+blocky-ui.yml
+
 # Local env files
 .env
 .env*.local

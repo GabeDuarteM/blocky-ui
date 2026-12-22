@@ -25,13 +25,13 @@ cd blocky-ui
 bun install
 ```
 
-3. Set up environment variables:
+3. Create your configuration:
 
 ```bash
-cp .env.example .env
+cp blocky-ui.example.yml blocky-ui.yml
 ```
 
-Edit `.env` with appropriate values for your setup. You can set `DEMO_MODE=true` to use mocked data without a running Blocky instance.
+Edit `blocky-ui.yml` for your setup. You can set `demoMode: true` to use mocked data without a running Blocky instance.
 
 4. Start the development server:
 
