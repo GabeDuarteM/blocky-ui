@@ -111,3 +111,11 @@ logSources:
 
 # Optional label for the browser tab, separate from individual server names.
 # instanceName: Home DNS
+
+# Optional login for the dashboard. The secret stops anyone from faking a login
+# session and must be at least 32 characters long. Generate one with
+# `openssl rand -base64 32`. Changing either value signs everyone out.
+# Both can be plain values or file: references.
+# auth:
+#   password: file:/run/secrets/blocky_ui_password
+#   secret: file:/run/secrets/blocky_ui_secret

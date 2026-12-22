@@ -43,9 +43,15 @@ const sourceSchema = z
     }
   });
 
-const configurationSchema = z
+const unresolvedSchema = z
   .strictObject({
     instanceName: z.string().min(1).optional(),
+    auth: z
+      .strictObject({
+        password: z.string().min(1),
+        secret: z.string(),
+      })
+      .optional(),
     demoMode: z.boolean().default(false),
     servers: z
       .record(
@@ -102,11 +108,24 @@ const configurationSchema = z
     }
   });
 
+// auth values may still be file: references before loading, so their length
+// is checked on the resolved contents.
+const configurationSchema = unresolvedSchema.superRefine((config, ctx) => {
+  if (config.auth && config.auth.secret.length < 32) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["auth", "secret"],
+      message: "Must be at least 32 characters",
+    });
+  }
+});
+
 export type Configuration = z.infer<typeof configurationSchema>;
+export type AdminAuth = NonNullable<Configuration["auth"]>;
 export type DatabaseTarget = z.infer<typeof databaseTargetSchema>;
 
-export function parseConfiguration(value: unknown) {
-  const result = configurationSchema.safeParse(value);
+function parse(schema: typeof unresolvedSchema, value: unknown) {
+  const result = schema.safeParse(value);
 
   if (!result.success) {
     const fields = result.error.issues.map((issue) => {
@@ -118,6 +137,10 @@ export function parseConfiguration(value: unknown) {
   }
 
   return result.data;
+}
+
+export function parseConfiguration(value: unknown) {
+  return parse(configurationSchema, value);
 }
 
 class RawString {
@@ -134,7 +157,7 @@ export function parseConfigurationYaml(contents: string) {
   try {
     const document = parseDocument(contents, {
       prettyErrors: false,
-      logLevel: "silent",
+      logLevel: "error",
       customTags: [
         { tag: "!raw", resolve: (raw: string) => new RawString(raw) },
       ],
@@ -163,7 +186,7 @@ export function parseConfigurationYaml(contents: string) {
   }
 
   return {
-    config: parseConfiguration(value),
+    config: parse(unresolvedSchema, value),
     isRaw(path: readonly (string | number)[]) {
       let node: unknown = value;
       for (const [index, key] of path.entries()) {
