@@ -8,6 +8,7 @@ export const env = createEnv({
    */
   server: {
     BLOCKY_UI_CONFIG: z.string().optional(),
+    // Environment flags for app settings are deprecated. Add new settings to the YAML config selected by BLOCKY_UI_CONFIG.
     QUERY_LOG_TYPE: z
       .enum([
         "mysql",

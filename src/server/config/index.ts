@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { parse, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { env } from "~/env";
 import type { Configuration, DatabaseTarget } from "~/server/config/schema";
@@ -9,36 +9,23 @@ import {
 } from "~/server/config/schema";
 
 const filePrefixPattern = /^file:(?:\/\/)?/u;
-const localFileAuthority = /^file:\/\/(?:localhost)?(?=\/)/iu;
-const windowsAbsoluteUri = /^file:\/(?:\/|[a-z]:\/)/iu;
-const trailingSlashes = /\/+$/u;
-const uriSuffixPattern = /[?#].*$/u;
 const trailingNewlinePattern = /\r?\n$/u;
+
+// biome-ignore lint/style/noProcessEnv: The standalone launcher sets this because its server runs from another folder. It is not a user setting.
+const launchDirectory = process.env.BLOCKY_UI_CWD;
 
 let configuration: Promise<Configuration> | undefined;
 
-function launchPath(
-  base: string,
-  path: string,
-  format: "path" | "uri" = "path",
-) {
-  // Keep link/.. intact until the filesystem follows the link.
-  const { root } = parse(path);
-  const directory = resolve(base, root);
-  const prefix = directory.endsWith(sep) ? directory : directory + sep;
-  const rest = path.slice(root.length);
-  if (format === "uri") {
-    const url = pathToFileURL(prefix, { windows: sep === "\\" });
-    url.pathname = url.pathname.replace(trailingSlashes, "/");
-    return url.href + rest.replaceAll(sep, "/");
-  }
-  return prefix + rest;
+function launchPath(path: string) {
+  // Without turbopackIgnore, Next.js copies this folder's source files into the build.
+  return launchDirectory
+    ? resolve(/* turbopackIgnore: true */ launchDirectory, path)
+    : path;
 }
 
 async function readConfigurationFile(path: string, setting: string) {
   try {
-    const base = process.env.BLOCKY_UI_CWD;
-    return await readFile(base ? launchPath(base, path) : path, "utf8");
+    return await readFile(launchPath(path), "utf8");
   } catch {
     // biome-ignore lint/style/useErrorCause: Source errors may expose configuration secrets.
     throw new Error(`Cannot read the file configured by ${setting}`);
@@ -150,30 +137,19 @@ async function loadConfiguration(): Promise<Configuration> {
   });
 }
 
-function sqliteTarget(base: string, target: string) {
-  if (!target.startsWith("file:")) {
-    return target === ":memory:" ? target : launchPath(base, target);
-  }
-  const local = target.replace(localFileAuthority, "file:");
-  const absolute =
-    sep === "\\" ? windowsAbsoluteUri.test(local) : target.startsWith("file:/");
-  if (absolute || target.startsWith("file::memory:")) {
-    return target;
-  }
-  const suffix = local.match(uriSuffixPattern)?.[0] ?? "";
-  const path = local.slice("file:".length, local.length - suffix.length);
-  return launchPath(base, path, "uri") + suffix;
-}
-
 async function resolveConfiguration() {
   const config = await loadConfiguration();
-  const base = process.env.BLOCKY_UI_CWD;
-  if (base && !config.demoMode) {
+  if (launchDirectory && !config.demoMode) {
+    const base = pathToFileURL(`${launchDirectory}/`);
     for (const source of Object.values(config.logSources)) {
-      if (source.type === "sqlite") {
-        source.target = sqliteTarget(base, source.target);
-      } else if (source.type === "csv" || source.type === "csv-client") {
-        source.target = launchPath(base, source.target);
+      if (source.type === "sqlite" && source.target.startsWith("file:")) {
+        source.target = new URL(source.target, base).href;
+      } else if (
+        source.type === "sqlite" ||
+        source.type === "csv" ||
+        source.type === "csv-client"
+      ) {
+        source.target = launchPath(source.target);
       }
     }
   }

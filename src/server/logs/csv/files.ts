@@ -1,5 +1,5 @@
 import { readdir, stat } from "node:fs/promises";
-import { sep } from "node:path";
+import { join } from "node:path";
 import { mapConcurrent } from "~/server/utils/map-concurrent";
 
 export function isMissingFile(error: unknown) {
@@ -42,8 +42,7 @@ export async function listCsvFiles(
     if (!name.endsWith(".log") || (perClient && !day)) {
       return [];
     }
-    // path.join would collapse link/.. before the filesystem follows the link.
-    return [{ path: `${directory}${sep}${name}`, day }];
+    return [{ path: join(directory, name), day }];
   });
   const candidates = logs.filter(({ day }) => !day || day.end > since);
   const files = (

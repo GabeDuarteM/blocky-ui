@@ -1,5 +1,4 @@
-import type { FileHandle } from "node:fs/promises";
-import { open, stat } from "node:fs/promises";
+import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { parse } from "csv-parse";
 import { parse as parseSync } from "csv-parse/sync";
@@ -20,23 +19,28 @@ const recordPositionsSchema = z.array(
   z.object({ info: z.object({ bytes: z.number() }) }),
 );
 
-async function detectNewline(handle: FileHandle, size: number) {
-  const buffer = Buffer.alloc(Math.min(size, 64 * 1024));
-  const { bytesRead } = await handle.read(buffer);
-  const records: unknown = parseSync(buffer.subarray(0, bytesRead), {
-    ...CSV_OPTIONS,
-    info: true,
-    to: 1,
-  });
-  const end = recordPositionsSchema.parse(records)[0]?.info.bytes;
-  if (!end || end >= bytesRead) {
-    return;
-  }
-  if (buffer[end - 1] === 10) {
-    return buffer[end - 2] === 13 ? "\r\n" : "\n";
-  }
-  if (buffer[end - 1] === 13) {
-    return "\r";
+async function detectNewline(filePath: string, size: number) {
+  const handle = await fs.promises.open(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(Math.min(size, 64 * 1024));
+    const { bytesRead } = await handle.read(buffer);
+    const records: unknown = parseSync(buffer.subarray(0, bytesRead), {
+      ...CSV_OPTIONS,
+      info: true,
+      to: 1,
+    });
+    const end = recordPositionsSchema.parse(records)[0]?.info.bytes;
+    if (!end || end >= bytesRead) {
+      return;
+    }
+    if (buffer[end - 1] === 10) {
+      return buffer[end - 2] === 13 ? "\r\n" : "\n";
+    }
+    if (buffer[end - 1] === 13) {
+      return "\r";
+    }
+  } finally {
+    await handle.close();
   }
 }
 
@@ -86,10 +90,8 @@ export async function scanEntries(
       visit(entry);
     }
   }
-  await using handle = await open(filePath, "r");
-  const newline = await detectNewline(handle, size);
-  const stream = handle.createReadStream({
-    start: 0,
+  const newline = await detectNewline(filePath, size);
+  const stream = fs.createReadStream(filePath, {
     encoding: "utf8",
     highWaterMark: 64 * 1024,
     end: size - 1,
@@ -132,7 +134,7 @@ export async function streamAndParseEntries(
   filterFn?: (entry: LogEntry) => boolean,
 ): Promise<LogEntry[]> {
   const entries: LogEntry[] = [];
-  const { size } = await stat(filePath);
+  const { size } = await fs.promises.stat(filePath);
   await scanEntries(
     filePath,
     (entry) => {
