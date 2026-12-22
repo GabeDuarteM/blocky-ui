@@ -1,4 +1,5 @@
-# Copy this file to blocky-ui.yml and set the env BLOCKY_UI_CONFIG to its path.
+# Copy this file to blocky-ui.yml in the project root, or mount it at /config/blocky-ui.yml in Docker.
+# To use a different path, set the env BLOCKY_UI_CONFIG.
 # For a basic setup, only servers and a url are needed.
 
 servers:
