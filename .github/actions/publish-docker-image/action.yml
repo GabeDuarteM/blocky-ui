@@ -6,12 +6,6 @@ inputs:
     description: Docker build context path.
     required: false
     default: "."
-  dockerhub-password:
-    description: DockerHub password or token. Omit to skip DockerHub login.
-    required: false
-  dockerhub-username:
-    description: DockerHub username. Omit to skip DockerHub login.
-    required: false
   ghcr-token:
     description: GitHub token with package write permission.
     required: true
@@ -27,6 +21,9 @@ inputs:
   labels:
     description: Docker image labels.
     required: false
+  outputs:
+    description: BuildKit output options. Omit to push the given tags.
+    required: false
   platforms:
     description: Target platforms to build.
     required: false
@@ -34,6 +31,11 @@ inputs:
   tags:
     description: Docker image tags.
     required: true
+
+outputs:
+  digest:
+    description: Digest of the pushed image.
+    value: ${{ steps.build.outputs.digest }}
 
 runs:
   using: composite
@@ -50,13 +52,6 @@ runs:
         registry: ghcr.io
         username: ${{ github.repository_owner }}
         password: ${{ inputs.ghcr-token }}
-
-    - name: Log in to DockerHub
-      if: inputs.dockerhub-username != '' && inputs.dockerhub-password != ''
-      uses: docker/login-action@v4
-      with:
-        username: ${{ inputs.dockerhub-username }}
-        password: ${{ inputs.dockerhub-password }}
 
     - name: Configure build cache
       id: cache
@@ -117,10 +112,12 @@ runs:
         esac
 
     - name: Build and publish image
+      id: build
       uses: docker/build-push-action@v7
       with:
         context: ${{ inputs.context }}
         push: true
+        outputs: ${{ inputs.outputs }}
         platforms: ${{ inputs.platforms }}
         build-args: |
           BUILDER_PLATFORM=linux/amd64

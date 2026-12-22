@@ -75,4 +75,4 @@ This command bumps the version locally and consumes changesets in that checkout.
 
 The changelog keeps `###` section headings under each `##` version. GitHub releases
 promote headings by two levels.
-`release:format` edits published GitHub releases, so it is not a preview command.
+Run `bun run release:notes` afterwards to print the GitHub release notes for that version.

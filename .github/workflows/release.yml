@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.notes.outputs.version }}
     permissions:
       checks: write
       contents: write
@@ -82,6 +83,19 @@ jobs:
               -f 'output[title]=Release metadata only' \
               -f 'output[summary]=CI is not required for the Changesets version bump and release notes.'
           fi
+
+      - name: Write release notes
+        if: steps.plan.outputs.mode == 'publish'
+        id: notes
+        run: |
+          bun run release:notes > release-notes.md
+          echo "version=$(jq -er .version package.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.mode == 'publish'
+        with:
+          name: release-notes
+          path: release-notes.md
 
   standalone:
     name: Build standalone dashboard
@@ -166,128 +180,80 @@ jobs:
           path: ${{ env.BINARY }}
           if-no-files-found: error
 
-  release:
-    name: Publish release
-    needs: binary
+  docker:
+    name: Build Docker images
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'publish'
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.changesets.outputs.published }}
-      publishedPackages: ${{ steps.changesets.outputs.published-packages }}
+      digest: ${{ steps.image.outputs.digest }}
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-project
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: blocky-ui-*
-          path: binaries
-          merge-multiple: true
-      - name: Publish with Changesets
-        id: changesets
-        uses: changesets/action/publish@v2
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: bun changeset publish
-
-      - name: Format GitHub release notes
-        if: steps.changesets.outputs.published == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
-        run: bun run release:format
-
-      - name: Attach binaries to the release
-        if: steps.changesets.outputs.published == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
-        run: |
-          version=$(jq -er '.[0].version' <<< "$PUBLISHED_PACKAGES")
-          gh release upload "v$version" binaries/* --clobber
-
-  publish-docker:
-    name: Publish Docker Images
-    runs-on: ubuntu-latest
-    needs: release
-    if: needs.release.outputs.published == 'true'
-    permissions:
-      contents: read
-      packages: write
-      attestations: write
-      id-token: write
-    strategy:
-      fail-fast: true
-      matrix:
-        package: ${{ fromJson(needs.release.outputs.publishedPackages) }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Docker Image Publish
+          persist-credentials: false
+      - name: Build and push untagged images
+        id: image
         uses: ./.github/actions/publish-docker-image
         with:
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
           cache-ref: ${{ env.GHCR_IMAGE }}:buildcache
           cache-policy: read-only
-          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
-          tags: |
-            ${{ env.GHCR_IMAGE }}:latest
-            ${{ env.GHCR_IMAGE }}:${{ matrix.package.version }}
-            ${{ env.DOCKERHUB_IMAGE }}:latest
-            ${{ env.DOCKERHUB_IMAGE }}:${{ matrix.package.version }}
+          tags: ${{ env.GHCR_IMAGE }}
+          outputs: type=image,push-by-digest=true,name-canonical=true
 
-  cleanup-failed-release:
-    name: Cleanup Failed Release
+  release:
+    name: Publish release
+    needs: [ prepare, binary, docker ]
     runs-on: ubuntu-latest
-    needs:
-      - release
-      - publish-docker
-    if: ${{ always() && needs.release.outputs.published == 'true' && needs.publish-docker.result != 'success' }}
     permissions:
       contents: write
-
+      packages: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - name: Delete GitHub releases and tags
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUBLISHED_PACKAGES: ${{ needs.release.outputs.publishedPackages }}
+      - name: Stop if a later run already released this version
         run: |
-          set -euo pipefail
-
-          failed_tags=()
-
-          for version in $(printf '%s' "$PUBLISHED_PACKAGES" | jq -r '.[].version'); do
-            tag="v${version}"
-            if ! release_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq "map(select(.tag_name == \"${tag}\"))[0].id // empty"); then
-              echo "Failed to look up release for $tag"
-              failed_tags+=("$tag")
-              release_id=""
-            fi
-
-            if [ -n "$release_id" ]; then
-              echo "Deleting release for $tag"
-              if ! gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${release_id}"; then
-                echo "Failed to delete release for $tag"
-                failed_tags+=("$tag")
-              fi
-            fi
-
-            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
-              echo "Deleting tag for $tag"
-              if ! gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}"; then
-                echo "Failed to delete tag for $tag"
-                failed_tags+=("$tag")
-              fi
-            fi
-          done
-
-          if [ "${#failed_tags[@]}" -gt 0 ]; then
-            printf 'Failed to clean up tags: %s\n' "${failed_tags[*]}"
+          tag=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/v$VERSION")
+          if [[ -n "$tag" ]]; then
+            echo "v$VERSION is already released" >&2
             exit 1
           fi
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blocky-ui-*
+          path: binaries
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Tag Docker images
+        env:
+          DIGEST: ${{ needs.docker.outputs.digest }}
+        run: |
+          # latest goes second, so it doesn't move if either registry rejects the version.
+          for tag in "$VERSION" latest; do
+            docker buildx imagetools create \
+              -t "$GHCR_IMAGE:$tag" -t "$DOCKERHUB_IMAGE:$tag" "$GHCR_IMAGE@$DIGEST"
+          done
+      # Has to stay last. Once the version's git tag exists, re-running the workflow skips the release.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "v$VERSION" binaries/* --title "v$VERSION" \
+            --notes-file release-notes.md --target "$GITHUB_SHA"
