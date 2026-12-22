@@ -129,6 +129,8 @@ oracleProperty({
     vi.stubEnv("BLOCKY_UI_CONFIG", setting);
     vi.stubEnv("BLOCKY_API_URL", LEGACY[legacy].url);
     vi.stubEnv("QUERY_LOG_TYPE", LEGACY[legacy].type);
+    vi.stubEnv("QUERY_LOG_CONSOLE_PROVIDER", "");
+    vi.stubEnv("BLOCKY_REQUEST_HEADERS", "");
     const errors = vi.spyOn(console, "error").mockReturnValue();
     vi.resetModules();
     try {
