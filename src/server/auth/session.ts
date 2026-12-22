@@ -3,16 +3,19 @@ import type { AdminAuth } from "~/server/config/schema";
 
 export const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
-function signed({ password, secret }: AdminAuth, expiry: string) {
+function signed({ password, secret }: AdminAuth, value: string) {
   const key = createHmac("sha256", secret).update(password).digest();
-  const signature = createHmac("sha256", key)
-    .update(expiry)
-    .digest("base64url");
-  return `${expiry}.${signature}`;
+  const signature = createHmac("sha256", key).update(value).digest("base64url");
+  return `${value}.${signature}`;
 }
 
 export function unixSeconds() {
   return Math.floor(Date.now() / 1000);
+}
+
+export function secretsMatch(actual: string, expected: string) {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(actual), digest(expected));
 }
 
 export function mintSession(auth: AdminAuth, now: number) {
@@ -21,16 +24,9 @@ export function mintSession(auth: AdminAuth, now: number) {
 
 export function verifySession(token: string, auth: AdminAuth, now: number) {
   const [expiry = ""] = token.split(".", 1);
-  const expected = Buffer.from(signed(auth, expiry));
-  const actual = Buffer.from(token);
-  return (
-    actual.length === expected.length &&
-    timingSafeEqual(actual, expected) &&
-    now < Number(expiry)
-  );
+  return secretsMatch(token, signed(auth, expiry)) && now < Number(expiry);
 }
 
-export function passwordMatches(candidate: string, password: string) {
-  const digest = (value: string) => createHash("sha256").update(value).digest();
-  return timingSafeEqual(digest(candidate), digest(password));
+export function knownBrowserToken(auth: AdminAuth) {
+  return signed(auth, "known-browser");
 }

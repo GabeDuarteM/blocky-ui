@@ -2,7 +2,7 @@ import { oracleProperty } from "@tanstack/oracles";
 import fc from "fast-check";
 import {
   mintSession,
-  passwordMatches,
+  secretsMatch,
   verifySession,
 } from "~/server/auth/session";
 import type { AdminAuth } from "~/server/config/schema";
@@ -308,7 +308,7 @@ oracleProperty({
   owns: [
     "src/server/auth/session.ts#mintSession",
     "src/server/auth/session.ts#verifySession",
-    "src/server/auth/session.ts#passwordMatches",
+    "src/server/auth/session.ts#secretsMatch",
   ],
   law: {
     statement:
@@ -488,7 +488,7 @@ oracleProperty({
         } else if (s.kind === "login") {
           observe(
             checkpoint,
-            passwordMatches(candidateText(s.candidate, s.password), s.password),
+            secretsMatch(candidateText(s.candidate, s.password), s.password),
           );
         } else {
           const minted = tokens[s.token % tokens.length];

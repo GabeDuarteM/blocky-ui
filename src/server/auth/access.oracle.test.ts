@@ -65,7 +65,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 const COOKIE = "blocky-ui-session";
+const KNOWN_COOKIE = "blocky-ui-known-browser";
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
+const KNOWN_FOR = 400 * 24 * 60 * 60;
 const FREE_ATTEMPTS = 10;
 const RECOVERY = 30;
 const START = 1_800_000_000;
@@ -86,20 +88,35 @@ const PROTOS = [null, "http", "https", "https,http", "http, https"];
 const INSTANCE = "Home lab";
 const NO_STORE = "private, no-store";
 
+// Each planted cookie, and what the browser then holds as its known browser cookie.
+const PLANTS = {
+  foreign: "none",
+  renamed: "none",
+  garbage: "none",
+  "foreign known browser": "fake",
+  "session as known browser": "fake",
+  "known browser as session": "none",
+} as const;
+type Plant = keyof typeof PLANTS;
+
+function isPlant(name: string): name is Plant {
+  return name in PLANTS;
+}
+
 type Step =
   | {
       kind: "login";
       candidate: "password" | "wrong" | "empty" | "missing";
       forwardedProto: string | null;
     }
-  | { kind: "guesses"; count: number }
+  | { kind: "guesses"; count: number; from: "bot" | "browser" }
   | { kind: "logout"; forwardedProto: string | null }
   | { kind: "request"; method: "GET" | "POST" }
   | { kind: "page" }
   | { kind: "advance"; seconds: number }
   | {
       kind: "plant";
-      cookie: "foreign" | "renamed" | "garbage";
+      cookie: Plant;
       garbage: string;
     };
 
@@ -122,6 +139,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   fc.record({
     kind: fc.constant("guesses"),
     count: fc.integer({ min: 1, max: 12 }),
+    from: fc.constantFrom("bot", "browser"),
   }),
   fc.record({ kind: fc.constant("logout"), forwardedProto }),
   {
@@ -152,7 +170,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   },
   fc.record({
     kind: fc.constant("plant"),
-    cookie: fc.constantFrom("foreign", "renamed", "garbage"),
+    cookie: fc.constantFrom(...Object.keys(PLANTS).filter(isPlant)),
     garbage: fc.string({ unit: fc.constantFrom(...TOKEN_CHARS) }),
   }),
 );
@@ -180,6 +198,9 @@ const STATES = [
   "guess blocked",
   "right password blocked",
   "login after a block",
+  "known browser let in during an attack",
+  "known browser blocked by its own guesses",
+  "fake known browser blocked",
   "secure cookie over HTTPS",
   "plain cookie over HTTP",
   "guarded page rendered",
@@ -213,7 +234,7 @@ interface Expected {
 const ACCESS = "access";
 const LOGIN = "login";
 const ATTEMPTS = "login attempts";
-const COOKIE_LAW = "session cookie";
+const COOKIE_LAW = "login cookies";
 const TITLE = "page title";
 
 type Session =
@@ -233,18 +254,27 @@ function model({ auth, instanceName, steps }: History): Expected {
   const enter = (state: State) => expected.states.push(state);
   let now = START;
   let session: Session = { kind: "none" };
-  let credit = FREE_ATTEMPTS * RECOVERY;
-  let wasBlocked = false;
+  let knownCookie: "valid" | "none" | "fake" = "none";
+  const limits = {
+    known: { credit: FREE_ATTEMPTS * RECOVERY, wasBlocked: false },
+    unknown: { credit: FREE_ATTEMPTS * RECOVERY, wasBlocked: false },
+  };
 
   for (const [index, s] of steps.entries()) {
     const checkpoint = `${index}:${s.kind}`;
     if (s.kind === "advance") {
       now += s.seconds;
-      credit = Math.min(credit + s.seconds, FREE_ATTEMPTS * RECOVERY);
+      for (const limit of Object.values(limits)) {
+        limit.credit = Math.min(
+          limit.credit + s.seconds,
+          FREE_ATTEMPTS * RECOVERY,
+        );
+      }
       continue;
     }
     if (s.kind === "plant") {
       session = { kind: "planted" };
+      knownCookie = PLANTS[s.cookie];
       continue;
     }
     if (s.kind === "logout") {
@@ -291,11 +321,15 @@ function model({ auth, instanceName, steps }: History): Expected {
     }
 
     if (s.kind === "guesses") {
-      const checked = Math.min(s.count, Math.floor(credit / RECOVERY));
+      const limit =
+        limits[
+          s.from === "browser" && knownCookie === "valid" ? "known" : "unknown"
+        ];
+      const checked = Math.min(s.count, Math.floor(limit.credit / RECOVERY));
       if (auth) {
-        credit -= checked * RECOVERY;
+        limit.credit -= checked * RECOVERY;
         if (checked < s.count) {
-          wasBlocked = true;
+          limit.wasBlocked = true;
           enter("guess blocked");
         }
       }
@@ -313,18 +347,25 @@ function model({ auth, instanceName, steps }: History): Expected {
       observe(checkpoint, LOGIN, { redirect: "/", writes: [] });
       continue;
     }
-    if (credit < RECOVERY) {
-      wasBlocked = true;
+    const limit = limits[knownCookie === "valid" ? "known" : "unknown"];
+    if (limit.credit < RECOVERY) {
+      limit.wasBlocked = true;
       enter(
         s.candidate === "password" ? "right password blocked" : "guess blocked",
       );
+      if (knownCookie === "valid") {
+        enter("known browser blocked by its own guesses");
+      }
+      if (knownCookie === "fake") {
+        enter("fake known browser blocked");
+      }
       observe(checkpoint, ATTEMPTS, { state: { error: BLOCKED }, writes: [] });
       continue;
     }
     const text =
       s.candidate === "missing" ? undefined : candidateText(s.candidate, auth);
     if (text !== auth.password) {
-      credit -= RECOVERY;
+      limit.credit -= RECOVERY;
       enter("wrong password refused");
       observe(checkpoint, LOGIN, {
         state: { error: WRONG_PASSWORD },
@@ -334,27 +375,29 @@ function model({ auth, instanceName, steps }: History): Expected {
     }
 
     session = { kind: "login", at: now };
-    if (wasBlocked) {
+    if (limit.wasBlocked) {
       enter("login after a block");
     }
+    if (knownCookie === "valid" && limits.unknown.credit < RECOVERY) {
+      enter("known browser let in during an attack");
+    }
+    knownCookie = "valid";
     const secure = isHttps(s.forwardedProto);
     enter(secure ? "secure cookie over HTTPS" : "plain cookie over HTTP");
     observe(checkpoint, COOKIE_LAW, {
       redirect: "/",
-      writes: [
-        {
-          name: COOKIE,
-          deleted: false,
-          httpOnly: true,
-          sameSite: "lax",
-          path: "/",
-          secure,
-          maxAge: THIRTY_DAYS,
-        },
-      ],
+      writes: loginCookies(secure),
     });
   }
   return expected;
+}
+
+function loginCookies(secure: boolean) {
+  const options = { httpOnly: true, sameSite: "lax", path: "/", secure };
+  return [
+    { name: COOKIE, deleted: false, ...options, maxAge: THIRTY_DAYS },
+    { name: KNOWN_COOKIE, deleted: false, ...options, maxAge: KNOWN_FOR },
+  ];
 }
 
 function yaml({ auth, instanceName }: History) {
@@ -412,7 +455,16 @@ const login = (
   proto: string | null = null,
 ): Step => ({ kind: "login", candidate, forwardedProto: proto });
 const advance = (seconds: number): Step => ({ kind: "advance", seconds });
-const guesses = (count: number): Step => ({ kind: "guesses", count });
+const guesses = (
+  count: number,
+  from: Extract<Step, { kind: "guesses" }>["from"] = "bot",
+): Step => ({ kind: "guesses", count, from });
+const logout: Step = { kind: "logout", forwardedProto: null };
+const plant = (cookie: Plant): Step => ({
+  kind: "plant",
+  cookie,
+  garbage: "",
+});
 const get: Step = { kind: "request", method: "GET" };
 
 oracleProperty({
@@ -424,13 +476,14 @@ oracleProperty({
     "src/app/page.tsx#HomePage",
     "src/server/auth/index.ts",
     "src/server/auth/login-attempts.ts",
+    "src/server/auth/session.ts#knownBrowserToken",
     "src/server/auth/session.ts#unixSeconds",
   ],
   law: {
     statement:
-      "With no auth block configured, every API request reaches tRPC and login just redirects home. With one configured, the API answers 401 and the dashboard redirects to /login unless the browser holds a session cookie from a successful login less than 30 days ago that no logout has cleared. Login succeeds only with the configured password. A wrong password returns an error state and sets nothing. There are ten attempts shared by everyone, a wrong password uses one up, and one comes back every 30 seconds. With none left, every login is refused, even with the right password, and a refused login uses nothing up. Sending guesses at the same time doesn't get more of them checked. The session cookie is HttpOnly, SameSite=Lax, Path=/, lasts 30 days, and is Secure exactly when the first x-forwarded-proto value is https. Every API response, allowed or not, carries Cache-Control: private, no-store. The page title names the instance only for someone who is let in.",
+      "With no auth block configured, every API request reaches tRPC and login just redirects home. With one configured, the API answers 401 and the dashboard redirects to /login unless the browser holds a session cookie from a successful login less than 30 days ago that no logout has cleared. Login succeeds only with the configured password. A wrong password returns an error state and sets nothing. Browsers that logged in before share ten attempts, and everyone else shares another ten, so guesses from one group never use up the other's. A browser counts as known from its first login on, through logouts and expired sessions, and only while it holds the cookie that login set for this password and secret. A wrong password uses an attempt up, and one comes back every 30 seconds. With none left, every login from that group is refused, even with the right password, and a refused login uses nothing up. Sending guesses at the same time doesn't get more of them checked. The session cookie lasts 30 days and the known browser cookie 400, the most Chrome allows. Both are HttpOnly, SameSite=Lax, Path=/, and Secure exactly when the first x-forwarded-proto value is https. The known browser cookie never works as a session. Every API response, allowed or not, carries Cache-Control: private, no-store. The page title names the instance only for someone who is let in.",
     authority:
-      "Admin password design by Gabe Duarte (@GabeDuarteM), 2026-12-20, and login limit, 2026-12-22. Environment variable configuration is deprecated, so auth is YAML only. No-store keeps shared caches from serving an authenticated response without the session check (RFC 9111 section 7.3).",
+      "Admin password design by Gabe Duarte (@GabeDuarteM), 2026-12-20, and login limit, 2026-12-22. The separate limit for known browsers follows OWASP's device cookies, which keep a guessing bot from locking the owner out. Environment variable configuration is deprecated, so auth is YAML only. No-store keeps shared caches from serving an authenticated response without the session check (RFC 9111 section 7.3).",
     limits:
       "Next's cookies(), headers() and redirect() are replaced by a fake request scope that records cookie writes, and the browser keeps every cookie it is given, so expiry is the server's alone. One server, no demo mode, and only valid auth blocks written inline, since reading and validating them is admin-auth-configuration's law. Requests name a procedure that does not exist, so an allowed request ends in tRPC's 404. The dashboard page and generateMetadata are called directly, so the page's JSX is never rendered and fonts are stubbed. Token forgery is covered by admin-session.",
   },
@@ -477,23 +530,12 @@ oracleProperty({
       {
         name: "planted cookie",
         enters: ["planted cookie rejected"],
-        build: (history) =>
-          protectedBy(
-            history,
-            { kind: "plant", cookie: "foreign", garbage: "" },
-            get,
-          ),
+        build: (history) => protectedBy(history, plant("foreign"), get),
       },
       {
         name: "logout",
         enters: ["request after logout rejected"],
-        build: (history) =>
-          protectedBy(
-            history,
-            login(),
-            { kind: "logout", forwardedProto: null },
-            get,
-          ),
+        build: (history) => protectedBy(history, login(), logout, get),
       },
       {
         name: "wrong password",
@@ -518,6 +560,57 @@ oracleProperty({
             advance(1),
             login(),
           ),
+      },
+      {
+        name: "owner logs back in while a bot guesses",
+        enters: ["known browser let in during an attack"],
+        build: (history) =>
+          protectedBy(
+            history,
+            login(),
+            logout,
+            guesses(FREE_ATTEMPTS + 1),
+            login(),
+          ),
+      },
+      {
+        name: "known browser guesses too often",
+        enters: ["known browser blocked by its own guesses"],
+        build: (history) =>
+          protectedBy(
+            history,
+            login(),
+            guesses(FREE_ATTEMPTS + 1, "browser"),
+            login(),
+          ),
+      },
+      {
+        name: "bot with another install's known browser cookie",
+        enters: ["fake known browser blocked"],
+        build: (history) =>
+          protectedBy(
+            history,
+            plant("foreign known browser"),
+            guesses(FREE_ATTEMPTS + 1),
+            login(),
+          ),
+      },
+      {
+        name: "session used as a known browser cookie",
+        enters: ["fake known browser blocked"],
+        build: (history) =>
+          protectedBy(
+            history,
+            plant("session as known browser"),
+            guesses(FREE_ATTEMPTS + 1),
+            login(),
+          ),
+      },
+      {
+        name: "known browser cookie used as a session",
+        enters: ["planted cookie rejected"],
+        build: (history) =>
+          protectedBy(history, plant("known browser as session"), get),
       },
       {
         name: "login over HTTPS behind a proxy",
@@ -545,7 +638,9 @@ oracleProperty({
       vi.resetModules();
       const { GET, POST } = await import("~/app/api/trpc/[trpc]/route");
       const actions = await import("~/app/login/actions");
-      const { mintSession } = await import("~/server/auth/session");
+      const { knownBrowserToken, mintSession } = await import(
+        "~/server/auth/session"
+      );
       const { default: HomePage } = await import("~/app/page");
       const { generateMetadata } = await import("~/app/layout");
       let now = START;
@@ -571,16 +666,17 @@ oracleProperty({
         } else if (s.kind === "plant") {
           request.state.jar.clear();
           const real = history.auth ?? FOREIGN;
-          if (s.cookie === "garbage") {
-            request.state.jar.set(COOKIE, s.garbage);
-          } else if (s.cookie === "foreign") {
-            request.state.jar.set(
-              COOKIE,
-              mintSession({ ...real, secret: FOREIGN.secret }, now),
-            );
-          } else {
-            request.state.jar.set(`${COOKIE}-old`, mintSession(real, now));
-          }
+          const foreign = { ...real, secret: FOREIGN.secret };
+          const planted = {
+            garbage: [COOKIE, s.garbage],
+            foreign: [COOKIE, mintSession(foreign, now)],
+            renamed: [`${COOKIE}-old`, mintSession(real, now)],
+            "foreign known browser": [KNOWN_COOKIE, knownBrowserToken(foreign)],
+            "session as known browser": [KNOWN_COOKIE, mintSession(real, now)],
+            "known browser as session": [COOKIE, knownBrowserToken(real)],
+          } satisfies Record<typeof s.cookie, [string, string]>;
+          const [name, value] = planted[s.cookie];
+          request.state.jar.set(name, value);
         } else if (s.kind === "page") {
           // biome-ignore lint/performance/noAwaitInLoops: Each step acts on the cookies and clock the previous step left.
           observe(`${checkpoint}:title`, (await generateMetadata()).title);
@@ -591,6 +687,10 @@ oracleProperty({
         } else if (s.kind === "guesses") {
           const form = new FormData();
           form.set("password", WRONG);
+          const { jar } = request.state;
+          if (s.from === "bot") {
+            request.state.jar = new Map();
+          }
           const outcomes = await Promise.all(
             Array.from({ length: s.count }, () =>
               actions.login(undefined, form).then(
@@ -602,6 +702,7 @@ oracleProperty({
               ),
             ),
           );
+          request.state.jar = jar;
           const tally: Record<string, number> = {
             "/": 0,
             [WRONG_PASSWORD]: 0,
@@ -702,17 +803,7 @@ oracleProperty({
                 ...item,
                 value: {
                   redirect: "/",
-                  writes: [
-                    {
-                      name: COOKIE,
-                      deleted: false,
-                      httpOnly: true,
-                      sameSite: "lax",
-                      path: "/",
-                      secure: true,
-                      maxAge: THIRTY_DAYS,
-                    },
-                  ],
+                  writes: loginCookies(true),
                 },
               }
             : item,
@@ -733,6 +824,17 @@ oracleProperty({
                   [BLOCKED]: 0,
                 },
               }
+            : item,
+        ),
+    },
+    {
+      name: "a bot's guesses lock the owner out",
+      law: COOKIE_LAW,
+      history: { constructed: "owner logs back in while a bot guesses" },
+      corrupt: (trace) =>
+        trace.map((item) =>
+          item.checkpoint === "3:login"
+            ? { ...item, value: { state: { error: BLOCKED }, writes: [] } }
             : item,
         ),
     },
