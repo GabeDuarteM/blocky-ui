@@ -19,6 +19,14 @@ function dataHome() {
   }
 }
 
+async function print(output: Subprocess["stdout"], to: NodeJS.WriteStream) {
+  if (output instanceof ReadableStream) {
+    for await (const chunk of output) {
+      to.write(chunk);
+    }
+  }
+}
+
 async function launch() {
   const [bundle] = embeddedFiles;
   if (!bundle) {
@@ -44,6 +52,8 @@ async function launch() {
     return;
   }
 
+  // A detached process has no console on Windows, so the launcher prints its output there.
+  const output = process.platform === "win32" ? "pipe" : "inherit";
   server = spawn(
     [
       process.execPath,
@@ -64,14 +74,18 @@ async function launch() {
         BLOCKY_UI_INSTANCE: directory.path,
         BLOCKY_UI_CWD: process.cwd(),
       },
-      stdout: "inherit",
-      stderr: "inherit",
+      stdout: output,
+      stderr: output,
       ipc() {
         // Bun requires a callback to open the channel, even when we only need disconnects.
       },
     },
   );
 
+  await Promise.all([
+    print(server.stdout, process.stdout),
+    print(server.stderr, process.stderr),
+  ]);
   process.exitCode = await server.exited;
 }
 
