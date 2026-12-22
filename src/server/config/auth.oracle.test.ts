@@ -110,9 +110,8 @@ function isRawReference(value: Value | { channel: "missing" }) {
   return value.channel === "raw" && value.value.startsWith("file:");
 }
 
-function reached(history: History) {
+function reached(history: History, _: unknown, expected: Expected) {
   const states = new Set<State>();
-  const expected = model(history);
   if (expected.kind === "unreadable") {
     states.add("separate document rejected");
     return states;

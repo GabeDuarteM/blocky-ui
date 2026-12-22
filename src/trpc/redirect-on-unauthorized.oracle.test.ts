@@ -1,5 +1,6 @@
-import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { oracleProperty } from "@tanstack/oracles";
 import fc from "fast-check";
+import { checkObservations } from "~/test/oracles";
 import { redirectOnUnauthorized } from "./redirect-on-unauthorized";
 
 const LAW = "unauthorized-redirect";
@@ -45,9 +46,13 @@ oracleProperty({
   ],
   model: (statuses) =>
     statuses.map((s, index) => ({
-      request: `/api/trpc/${index}`,
-      navigations: s === 401 ? ["/login"] : [],
-      sameResponse: true,
+      checkpoint: `${index}:fetch`,
+      law: LAW,
+      value: {
+        request: `/api/trpc/${index}`,
+        navigations: s === 401 ? ["/login"] : [],
+        sameResponse: true,
+      },
     })),
   driver: async (statuses, observe) => {
     const responses = statuses.map((s) => ({ status: s }));
@@ -76,20 +81,7 @@ oracleProperty({
       }
     }
   },
-  check: (_, trace, expected) => {
-    for (const [index, value] of expected.entries()) {
-      const mismatch = differs(
-        `${index}:fetch`,
-        LAW,
-        trace[index]?.value,
-        value,
-      );
-      if (mismatch) {
-        return mismatch;
-      }
-    }
-    return differs("end", LAW, trace.length, expected.length) ?? pass;
-  },
+  check: (_, trace, expected) => checkObservations(LAW, trace, expected),
   calibrations: [
     {
       name: "a 401 does not redirect",

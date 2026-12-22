@@ -157,6 +157,7 @@ export function parseConfigurationYaml(contents: string) {
   try {
     const document = parseDocument(contents, {
       prettyErrors: false,
+      // "silent" would also ignore everything after a second `---`, auth included.
       logLevel: "error",
       customTags: [
         { tag: "!raw", resolve: (raw: string) => new RawString(raw) },
