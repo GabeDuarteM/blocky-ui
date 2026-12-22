@@ -5,6 +5,7 @@ import { basename, dirname } from "node:path";
 import { $ } from "bun";
 
 const directory = realpathSync(process.cwd());
+// biome-ignore lint/style/noProcessEnv: This preload must validate the cleanup directory before the app loads.
 const instance = process.env.BLOCKY_UI_INSTANCE;
 if (
   !(instance && basename(directory).startsWith("server-")) ||

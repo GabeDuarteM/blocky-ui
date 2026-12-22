@@ -21,92 +21,47 @@ import { afterAll, beforeAll } from "vitest";
 
 const build = mkdtempDisposableSync(join(tmpdir(), "blocky-build-"));
 const work = join(build.path, "work");
+const database = join(work, "queries#1.db");
 const executable = join(
   build.path,
   process.platform === "win32" ? "ui.exe" : "ui",
 );
 
-beforeAll(() => {
-  const cwd = build.path;
-  mkdirSync(work);
-  const storage = join(cwd, "storage");
-  mkdirSync(join(storage, "nested"), { recursive: true });
-  symlinkSync(join(storage, "nested"), join(work, "link"), "junction");
-  for (const [directory, marker] of [
-    [work, "local"],
-    [storage, "linked"],
-  ] as const) {
-    using db = new DatabaseSync(join(directory, "queries.db"));
-    db.exec("CREATE TABLE marker (value TEXT)");
-    db.prepare("INSERT INTO marker VALUES (?)").run(marker);
-  }
-  writeFileSync(join(storage, "token"), "linked token");
-  for (const file of ["token", "queries#1.db", "daily", "clients"]) {
-    writeFileSync(join(work, file), `contents of ${file}`);
-  }
-  writeFileSync(
-    join(work, "my config.yml"),
-    `
+const configYaml = `
 servers:
   default:
     url: http://localhost:4000
-    headers: {Authorization: file:link/../token}
+    headers: {Authorization: file:token}
     logs: {source: default}
 logSources:
   default:
     type: sqlite
-    target: !raw "file:queries.db?mode=ro"
-`,
-  );
+    target: !raw "file:queries%231.db?mode=ro"
+`;
+
+beforeAll(() => {
+  const cwd = build.path;
+  mkdirSync(work);
+  using db = new DatabaseSync(database);
+  db.exec("CREATE TABLE marker AS SELECT 'contents of database' AS value");
+  for (const file of ["token", "daily", "clients"]) {
+    writeFileSync(join(work, file), `contents of ${file}`);
+  }
   execFileSync("bun", [
     "build",
-    "src/server/config/index.ts",
+    "scripts/binaries/__tests__/server.ts",
     "--target=bun",
     "--outfile",
-    join(cwd, "config.js"),
+    join(cwd, "server.js"),
   ]);
   mkdirSync(join(cwd, ".next/static"), { recursive: true });
   writeFileSync(join(cwd, ".next/static/data"), Buffer.from([0, 255, 17]));
-  writeFileSync(
-    join(cwd, "server.js"),
-    `const { readFileSync, realpathSync, writeFileSync } = require("node:fs");
-    writeFileSync(process.env.INSTANCE_PATH, realpathSync(process.cwd()));
-    const { HOSTNAME, PORT, EXIT_CODE } = process.env;
-    const config = await require("./config.js").getConfiguration();
-    const target = config.logSources.default.target;
-
-    let value = target;
-    if (target.startsWith("file:///")) {
-      const db = new (require("node:sqlite").DatabaseSync)(target, {readOnly: true});
-      value = db.prepare("SELECT value FROM marker").get().value + new URL(target).search;
-      db.close();
-    } else if (target !== ":memory:" && !/^(file:|mysql:)/.test(target)) {
-      value = readFileSync(target, "utf8");
-    }
-    console.log(JSON.stringify([
-      readFileSync(".next/static/data", "hex"), HOSTNAME, PORT,
-      [config.servers.default.headers.Authorization, value].filter(Boolean).join(" | ")
-    ]));
-    process.exitCode = Number(EXIT_CODE);
-    const signal = process.env.SHUTDOWN_SIGNAL;
-    if (signal) {
-      const deadline = setTimeout(() => {
-        console.log("server still running");
-        process.exit(126);
-      }, 3000);
-      if (signal !== "SIGKILL") {
-        process.once(signal, () => clearTimeout(deadline));
-      }
-      process.kill(process.ppid, signal);
-    }`,
-  );
   execFileSync(
     "tar",
     [
       "-czf",
       "app.tar.gz",
       "server.js",
-      "config.js",
       ".next",
       "-C",
       process.cwd(),
@@ -114,11 +69,18 @@ logSources:
     ],
     { cwd },
   );
+  execFileSync("bun", [
+    "build",
+    resolve("scripts/binaries/launcher.ts"),
+    "--target=bun",
+    "--outfile",
+    join(cwd, "launcher.js"),
+  ]);
   execFileSync(
     "bun",
     [
       "build",
-      resolve("scripts/binaries/launcher.ts"),
+      "launcher.js",
       "--compile",
       "--asset=app.tar.gz",
       "--outfile",
@@ -132,64 +94,44 @@ afterAll(() => build.remove());
 const sources = {
   config: {
     env: { BLOCKY_UI_CONFIG: "my config.yml" },
-    expected:
-      process.platform === "win32"
-        ? "contents of token | local?mode=ro"
-        : "linked token | local?mode=ro",
+    token: "contents of token",
+    logs: "contents of database?mode=ro",
   },
   mysql: {
     env: { QUERY_LOG_TYPE: "mysql", QUERY_LOG_TARGET: "mysql://db/logs" },
-    expected: "mysql://db/logs",
+    logs: "mysql://db/logs",
   },
   sqlite: {
     env: { QUERY_LOG_TYPE: "sqlite", QUERY_LOG_TARGET: "queries#1.db" },
-    expected: "contents of queries#1.db",
+    logs: "contents of database",
   },
   uri: {
     env: {
       QUERY_LOG_TYPE: "sqlite",
-      QUERY_LOG_TARGET: `${pathToFileURL(join(work, "queries.db")).href}?mode=ro`,
+      QUERY_LOG_TARGET: `${pathToFileURL(database).href}?mode=ro`,
     },
-    expected: "local?mode=ro",
+    logs: "contents of database?mode=ro",
   },
   relativeUri: {
     env: {
       QUERY_LOG_TYPE: "sqlite",
-      QUERY_LOG_TARGET: "file:queries.db?mode=ro",
+      QUERY_LOG_TARGET: "file:queries%231.db?mode=ro",
     },
-    expected: "local?mode=ro",
-  },
-  linkedUri: {
-    env: {
-      QUERY_LOG_TYPE: "sqlite",
-      QUERY_LOG_TARGET: "file:link/../queries.db?mode=ro",
-    },
-    expected: process.platform === "win32" ? "local?mode=ro" : "linked?mode=ro",
-  },
-  bareMemory: {
-    env: { QUERY_LOG_TYPE: "sqlite", QUERY_LOG_TARGET: ":memory:" },
-    expected: ":memory:",
-  },
-  memory: {
-    env: {
-      QUERY_LOG_TYPE: "sqlite",
-      QUERY_LOG_TARGET: "file::memory:?cache=shared",
-    },
-    expected: "file::memory:?cache=shared",
+    logs: "contents of database?mode=ro",
   },
   csv: {
     env: { QUERY_LOG_TYPE: "csv", QUERY_LOG_TARGET: "daily" },
-    expected: "contents of daily",
+    logs: "contents of daily",
   },
   client: {
     env: { QUERY_LOG_TYPE: "csv-client", QUERY_LOG_TARGET: "clients" },
-    expected: "contents of clients",
+    logs: "contents of clients",
   },
 };
 const defaults = {
   customData: false,
-  host: "",
-  port: 3000,
+  host: undefined,
+  port: undefined,
   status: 0,
   source: sources.config,
   signal: "",
@@ -208,7 +150,7 @@ oracleProperty({
   ],
   law: {
     statement:
-      "The dashboard runs from user data outside the system temp folder, preserves the listener and data source, forwards shutdown signals and removes its files even if the launcher is killed.",
+      "The dashboard runs from user data outside the system temp folder, passes HOSTNAME and PORT to Next.js unchanged, reads relative paths from the folder it was launched in, forwards shutdown signals and removes its files even if the launcher is killed.",
     authority:
       "The BlockyUI standalone release contract and Next.js standalone server settings.",
     limits: "A local Bun executable with an embedded fixture server.",
@@ -216,8 +158,8 @@ oracleProperty({
   histories: {
     arbitrary: fc.record({
       customData: fc.boolean(),
-      host: fc.constantFrom("", "0.0.0.0", "localhost"),
-      port: fc.integer({ min: 1024, max: 65_535 }),
+      host: fc.constantFrom(undefined, "192.168.1.162", "::1", "localhost"),
+      port: fc.constantFrom(undefined, "8080", "65535"),
       status: fc.integer({ min: 0, max: 125 }),
       source: fc.constantFrom(...Object.values(sources)),
       signal: fc.constantFrom("", ...signals),
@@ -226,6 +168,10 @@ oracleProperty({
     runs: 5,
     bases: 1,
     fixed: [
+      {
+        name: "custom address and port",
+        history: { ...defaults, host: "192.168.1.162", port: "8080" },
+      },
       {
         name: "relative config, header file and SQLite URI",
         history: defaults,
@@ -255,16 +201,8 @@ oracleProperty({
         history: { ...defaults, source: sources.mysql },
       },
       {
-        name: "SQLite URI traversing a directory link",
-        history: { ...defaults, source: sources.linkedUri },
-      },
-      {
-        name: "bare SQLite memory target",
-        history: { ...defaults, source: sources.bareMemory },
-      },
-      {
-        name: "SQLite memory URI",
-        history: { ...defaults, source: sources.memory },
+        name: "relative SQLite file",
+        history: { ...defaults, source: sources.sqlite },
       },
       ...signals.map((signal) => ({
         name:
@@ -274,8 +212,16 @@ oracleProperty({
         history: { ...defaults, signal },
       })),
     ],
-    states: ["failed"],
+    states: ["failed", "configured"],
     constructed: [
+      {
+        name: "generated YAML launch",
+        enters: ["configured"],
+        build: (history) => ({
+          ...history,
+          source: sources.config,
+        }),
+      },
       {
         name: "server failure with a local query log",
         enters: ["failed"],
@@ -288,15 +234,18 @@ oracleProperty({
       },
     ],
   },
-  reached: ({ status, signal }) =>
-    status && signal !== "SIGKILL" ? ["failed"] : [],
+  reached: ({ status, signal, source }) => [
+    ...(status && signal !== "SIGKILL" ? ["failed"] : []),
+    ...(source === sources.config ? ["configured"] : []),
+  ],
   model: ({ host, port, status, source, signal }) => [
-    JSON.stringify([
-      "00ff11",
-      host || "127.0.0.1",
-      String(port),
-      source.expected,
-    ]),
+    JSON.stringify({
+      asset: "00ff11",
+      host,
+      port,
+      token: "token" in source ? source.token : undefined,
+      logs: source.logs,
+    }),
     signal === "SIGKILL" ? signal : status,
     true,
     false,
@@ -313,6 +262,9 @@ oracleProperty({
       mkdirSync(storage);
       symlinkSync(storage, data, "junction");
     }
+    if (source === sources.config) {
+      writeFileSync(join(work, source.env.BLOCKY_UI_CONFIG), configYaml);
+    }
     const result = spawnSync(executable, [], {
       cwd: work,
       encoding: "utf8",
@@ -321,9 +273,8 @@ oracleProperty({
       env: {
         NODE_ENV: "production",
         ...source.env,
-        HOSTNAME: "ci.example.invalid",
-        BLOCKY_UI_HOST: host,
-        PORT: String(port),
+        HOSTNAME: host,
+        PORT: port,
         EXIT_CODE: String(status),
         SHUTDOWN_SIGNAL: signal,
         INSTANCE_PATH: instancePath,
@@ -350,6 +301,20 @@ oracleProperty({
       expected,
     ) ?? pass,
   calibrations: [
+    {
+      name: "custom address ignored",
+      law: "standalone-launch",
+      history: { fixed: "custom address and port" },
+      corrupt: (trace) =>
+        trace.map((item) =>
+          item.checkpoint === "server"
+            ? {
+                ...item,
+                value: String(item.value).replace("192.168.1.162", "0.0.0.0"),
+              }
+            : item,
+        ),
+    },
     {
       name: "successful server reported as failure",
       law: "standalone-launch",

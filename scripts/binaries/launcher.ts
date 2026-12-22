@@ -7,13 +7,15 @@ import type { Subprocess } from "bun";
 import { Archive, embeddedFiles, spawn, write } from "bun";
 
 function dataHome() {
+  // biome-ignore lint/style/noProcessEnv: The operating system sets these.
+  const { LOCALAPPDATA, XDG_DATA_HOME } = process.env;
   switch (process.platform) {
     case "win32":
-      return process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+      return LOCALAPPDATA || join(homedir(), "AppData", "Local");
     case "darwin":
       return join(homedir(), "Library", "Application Support");
     default:
-      return process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
+      return XDG_DATA_HOME || join(homedir(), ".local", "share");
   }
 }
 
@@ -61,11 +63,11 @@ async function launch() {
       // On Windows the child needs to outlive the launcher to finish cleanup.
       detached: process.platform === "win32",
       env: {
+        // biome-ignore lint/style/noProcessEnv: The child inherits the caller’s environment.
         ...process.env,
         BUN_BE_BUN: "1",
         BLOCKY_UI_INSTANCE: directory.path,
         BLOCKY_UI_CWD: process.cwd(),
-        HOSTNAME: process.env.BLOCKY_UI_HOST || "127.0.0.1",
       },
       stdout: "inherit",
       stderr: "inherit",
@@ -78,4 +80,9 @@ async function launch() {
   process.exitCode = await server.exited;
 }
 
-await launch();
+try {
+  await launch();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}
