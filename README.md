@@ -27,7 +27,7 @@ See [blocky-ui.example.yml](blocky-ui.example.yml) for configuration options and
 
 ### Using a standalone executable
 
-Download the [executable for your system](https://github.com/GabeDuarteM/blocky-ui/releases/latest). On Alpine Linux, use a file ending in `-musl` and run `apk add libstdc++` first. On Linux, macOS or FreeBSD, run `chmod +x <filename>`. Save your `blocky-ui.yml` in the same folder, run the executable from there and open the `Local` address it prints.
+Download the [executable for your system](https://github.com/GabeDuarteM/blocky-ui/releases/latest). On Alpine Linux, use a file ending in `-musl` and run `apk add libstdc++` first. On Linux, macOS or FreeBSD, run `chmod +x <filename>`. macOS blocks the first launch because the file is not signed, so allow it under System Settings > Privacy & Security. Save your `blocky-ui.yml` in the same folder, run the executable from there and open the `Local` address it prints.
 
 Other devices can reach BlockyUI too, and it has no login, so keep it on a trusted network. Set `PORT` to use a different port, or `HOSTNAME` to listen on a single address.
 

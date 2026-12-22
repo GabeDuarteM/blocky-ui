@@ -226,7 +226,14 @@ if (process.platform === "linux") {
       try {
         const child = spawn(executable, [], {
           cwd: work,
-          env: { NODE_ENV: "production", XDG_DATA_HOME: data.path },
+          env: {
+            NODE_ENV: "production",
+            XDG_DATA_HOME: data.path,
+            // Keeps the server running in case the signal arrives after extraction.
+            SHUTDOWN_SIGNAL: "external",
+            EXIT_CODE: "0",
+            INSTANCE_PATH: join(data.path, "instance"),
+          },
           timeout: 5000,
           killSignal: "SIGKILL",
         });

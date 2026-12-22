@@ -28,5 +28,7 @@ if (SHUTDOWN_SIGNAL) {
   if (SHUTDOWN_SIGNAL === "SIGINT" || SHUTDOWN_SIGNAL === "SIGTERM") {
     process.once(SHUTDOWN_SIGNAL, () => clearTimeout(deadline));
   }
-  process.kill(process.ppid, SHUTDOWN_SIGNAL);
+  if (SHUTDOWN_SIGNAL !== "external") {
+    process.kill(process.ppid, SHUTDOWN_SIGNAL);
+  }
 }

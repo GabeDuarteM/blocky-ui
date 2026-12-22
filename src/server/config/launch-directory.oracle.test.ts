@@ -1,6 +1,6 @@
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
@@ -73,7 +73,7 @@ logSources: {default: {type: ${type}, target: !raw "${target}"}}`,
         token: servers.default?.headers.Authorization,
         target: String(logSources.default?.target)
           .replace(pathToFileURL(launch.path).href, "<launch URL>")
-          .replace(launch.path, "<launch>"),
+          .replace(launch.path + sep, "<launch>/"),
         type: logSources.default?.type,
       });
     } finally {

@@ -108,7 +108,6 @@ jobs:
             package.json
             scripts/binaries/launcher.ts
             scripts/binaries/check.ts
-          retention-days: 1
           compression-level: 0
 
   binary:
@@ -166,7 +165,6 @@ jobs:
           name: ${{ env.BINARY }}
           path: ${{ env.BINARY }}
           if-no-files-found: error
-          retention-days: 7
 
   release:
     name: Publish release
