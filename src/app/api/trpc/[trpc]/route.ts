@@ -2,26 +2,15 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import type { NextRequest } from "next/server";
 
 import { env } from "~/env";
-import { initMocks } from "~/mocks/init";
 import { appRouter } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
-import { getConfiguration } from "~/server/config";
-
-let mocks: Promise<void> | undefined;
 
 const createContext = async (req: NextRequest) =>
   createTRPCContext({
     headers: req.headers,
   });
 
-async function handler(req: NextRequest) {
-  const { demoMode } = await getConfiguration();
-
-  if (demoMode) {
-    mocks ??= initMocks();
-    await mocks;
-  }
-
+function handler(req: NextRequest) {
   return fetchRequestHandler({
     endpoint: "/api/trpc",
     req,

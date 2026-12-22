@@ -1,4 +1,4 @@
-import type { KyInstance } from "ky";
+import type { KyInstance, Options } from "ky";
 import ky, { HTTPError, TimeoutError } from "ky";
 import { ZodError } from "zod";
 import type { Configuration } from "~/server/config/schema";
@@ -36,7 +36,10 @@ type ServerResult<T> = { serverId: string } & (
   | { success: false; error: ReturnType<typeof describeFailure> }
 );
 
-export function createBlockyServers(configuration: Configuration) {
+export function createBlockyServers(
+  configuration: Configuration,
+  fetch?: Options["fetch"],
+) {
   const connections = new Map(
     Object.entries(configuration.servers).map(([id, server]) => [
       id,
@@ -46,6 +49,7 @@ export function createBlockyServers(configuration: Configuration) {
           headers: server.headers,
           timeout: 5000,
           retry: 0,
+          fetch,
         }),
       },
     ]),

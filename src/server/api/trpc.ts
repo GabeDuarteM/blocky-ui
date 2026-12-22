@@ -26,7 +26,7 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
   return {
     configuration,
     logs: scenario?.logs ?? (await getLogCoordinator()),
-    servers: createBlockyServers(configuration),
+    servers: createBlockyServers(configuration, scenario?.fetch),
     isDemoServiceAvailable,
     ...opts,
   };
