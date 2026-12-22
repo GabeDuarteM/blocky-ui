@@ -1,10 +1,14 @@
-import { existsSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 
+// existsSync is also false for a broken link or a folder we can't open. That
+// would skip the whole file, and the dashboard would run without its password.
 const configPath =
   process.env.BLOCKY_UI_CONFIG ??
-  ["blocky-ui.yml", "/config/blocky-ui.yml"].find((path) => existsSync(path));
+  ["blocky-ui.yml", "/config/blocky-ui.yml"].find((path) =>
+    lstatSync(path, { throwIfNoEntry: false }),
+  );
 const legacyEnv = configPath ? undefined : process.env;
 
 export const env = createEnv({

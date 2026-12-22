@@ -32,6 +32,7 @@
     "test:e2e:update": "bun run test:e2e --update-snapshots",
     "test:oracles": "vitest run .oracle.test.",
     "test:oracle-gaps": "bun scripts/oracle-gaps/run.ts providers",
+    "test:oracle-gaps:auth": "bun scripts/oracle-gaps/run.ts auth",
     "test:oracle-gaps:policy": "bun scripts/oracle-gaps/run.ts policy",
     "test:oracle-gaps:statistics": "bun scripts/oracle-gaps/run.ts statistics",
     "test:watch": "vitest",

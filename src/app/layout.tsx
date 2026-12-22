@@ -1,6 +1,7 @@
 import { Geist, Jersey_15 } from "next/font/google";
 import { Toaster } from "sonner";
 import { Pattern } from "~/components/dashboard/pattern";
+import { isAuthenticated } from "~/server/auth";
 import { getConfiguration } from "~/server/config";
 import { TRPCReactProvider } from "~/trpc/react";
 
@@ -10,10 +11,14 @@ import { ThemeScript } from "~/components/theme-script";
 import { cn } from "~/lib/utils";
 
 export async function generateMetadata() {
-  const { instanceName } = await getConfiguration();
+  const [{ instanceName }, authenticated] = await Promise.all([
+    getConfiguration(),
+    isAuthenticated(),
+  ]);
 
   return {
-    title: instanceName ? `BlockyUI @ ${instanceName}` : "BlockyUI",
+    title:
+      instanceName && authenticated ? `BlockyUI @ ${instanceName}` : "BlockyUI",
     description: "A modern UI for Blocky DNS",
     icons: {
       icon: [

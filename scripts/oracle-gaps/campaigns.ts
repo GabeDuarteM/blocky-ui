@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-export const campaignName = z.enum(["providers", "statistics", "policy"]);
+export const campaignName = z.enum([
+  "providers",
+  "statistics",
+  "policy",
+  "auth",
+]);
 
 interface Campaign {
   tests: string;
@@ -44,6 +49,21 @@ export const campaigns = {
   policy: {
     tests: "scripts/**/*.oracle.test.{ts,tsx}",
     sources: ["scripts/test-policy.ts", "scripts/oracle-gaps/review.ts"],
+    args: [],
+    globalSetup: [],
+  },
+  auth: {
+    tests: "{src/server/auth,src/trpc}/**/*.oracle.test.{ts,tsx}",
+    sources: [
+      "src/server/auth/session.ts",
+      "src/trpc/redirect-on-unauthorized.ts",
+      "src/server/auth/index.ts",
+      "src/server/auth/login-attempts.ts",
+      "src/app/login/actions.ts",
+      "src/app/api/trpc/[trpc]/route.ts",
+      "src/app/page.tsx",
+      "src/app/layout.tsx",
+    ],
     args: [],
     globalSetup: [],
   },
