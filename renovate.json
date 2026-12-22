@@ -16,6 +16,15 @@
       "automerge": true
     },
     {
+      "description": "PR checks don't run the mutation campaigns, so run them before merging.",
+      "groupName": "tanstack-oracles",
+      "matchPackageNames": [
+        "@tanstack/oracles",
+        "@tanstack/eslint-plugin-oracles"
+      ],
+      "automerge": false
+    },
+    {
       "groupName": "tailwind",
       "matchPackageNames": ["tailwindcss{/,}**", "@tailwindcss/**", "cn"]
     },
