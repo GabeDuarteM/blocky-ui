@@ -49,10 +49,26 @@ jobs:
       - uses: ./.github/actions/setup-project
       - run: bun run test
 
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-project
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run build
+
   ci:
     name: CI
     if: always()
-    needs: [ checks, e2e, integration-tests ]
+    needs: [ checks, e2e, integration-tests, docs ]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks to pass

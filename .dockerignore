@@ -45,6 +45,7 @@ Dockerfile
 .dockerignore
 
 # Misc
+docs
 README.md
 LICENSE
 *.log

@@ -1,0 +1,96 @@
+---
+title: Configuration
+description: Where BlockyUI reads its configuration from, with every option explained.
+sidebar:
+  order: 3
+---
+
+If you set `BLOCKY_UI_CONFIG`, BlockyUI reads only the file at that path. In Docker, use the path inside the container.
+
+Otherwise, BlockyUI uses the first file it finds:
+
+1. `blocky-ui.yml` in the folder you start BlockyUI from.
+2. `/config/blocky-ui.yml`, where you mount it in Docker.
+
+Restart BlockyUI after you change the file.
+
+## Add more servers
+
+Add at least one entry under `servers`. Each server needs an ID, such as `nas`, and the URL of its Blocky API. The dashboard shows `name` if you set it, or the ID otherwise.
+
+Server and [log source](./query-logs.mdx#connect-a-log-source) IDs must start with a letter or digit. Use only English letters, digits, hyphens, and underscores.
+
+```yaml title="blocky-ui.yml"
+servers:
+  nas:
+    name: NAS
+    url: http://192.168.1.10:4000
+  raspberry:
+    name: Raspberry Pi
+    url: http://192.168.1.11:4000
+```
+
+With multiple servers, **Showing** filters the statistics and query logs. Commands still apply to all servers by default. Check **Apply to** before you pause blocking or run maintenance, and **Run on** before you test a domain.
+
+## Turn on statistics
+
+The overview cards need Blocky v0.33.0 or newer. Statistics are off by default, even if you have [query logs](./query-logs.mdx). Add this section to Blocky's configuration and restart Blocky.
+
+```yaml title="Blocky's config.yml"
+statistics:
+  enable: true
+```
+
+Blocky keeps the last 24 hours in memory, so these numbers start over when it restarts.
+
+## Send headers to Blocky
+
+If your Blocky API sits behind a proxy that needs authentication, add `headers` to the server:
+
+```yaml title="blocky-ui.yml"
+servers:
+  nas:
+    url: https://blocky.example.com
+    headers:
+      Authorization: Bearer your-token-here
+```
+
+## Read secrets from files
+
+BlockyUI can read header values, [`auth.password` and `auth.secret`](./password.mdx), and any string in a [log source's `target`](./query-logs.mdx) from files. Start the path with `file:` or `file://`.
+
+```yaml title="blocky-ui.yml"
+servers:
+  nas:
+    url: https://blocky.example.com
+    headers:
+      Authorization: file:/run/secrets/blocky_token
+```
+
+In Docker, mount the secret at the path you specify inside the container. The file must contain the whole value, in this case `Bearer your-token-here`. BlockyUI removes one trailing newline.
+
+To use a literal value that starts with `file:`, put `!raw` before it, as in `target: !raw "file:/logs/blocky.db?mode=ro"`.
+
+## Move from environment variables
+
+Before the YAML file, BlockyUI was configured with environment variables. They still work when there is no configuration file, but they're deprecated and a future major version will remove them.
+
+| Environment variable | In `blocky-ui.yml` |
+| --- | --- |
+| `BLOCKY_API_URL` | `servers.<id>.url` |
+| `BLOCKY_REQUEST_HEADERS` | `servers.<id>.headers` |
+| `QUERY_LOG_TYPE` | `logSources.<id>.type` |
+| `QUERY_LOG_TARGET` | `logSources.<id>.target` |
+| `QUERY_LOG_CONSOLE_PROVIDER` | `logSources.<id>.consoleProvider` |
+| `INSTANCE_NAME` | `instanceName` for the browser tab and `servers.<id>.name` for the dashboard |
+| `DEMO_MODE` | `demoMode` |
+
+As soon as BlockyUI finds a configuration file, it ignores all of these. If you use query logs, [link the source to the server](./query-logs.mdx#connect-a-log-source) with `servers.<id>.logs.source`.
+
+## All options
+
+The example below shows the server, log, and password settings. If you only need the dashboard controls, remove `logs` and `logSources`.
+
+The optional `demoMode` setting defaults to `false`. Set it to `true` to show demo servers and sample queries in place of your own.
+
+<include>./blocky-ui.example.yml</include>

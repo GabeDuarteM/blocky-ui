@@ -1,0 +1,20 @@
+@font-face {
+  font-family: "Jersey 15";
+  src: url("/fonts/jersey15.woff2") format("woff2");
+  font-display: swap;
+}
+
+[data-blume-header] a[href="/"] {
+  font:
+    700 40px / 1 "Jersey 15",
+    sans-serif;
+  white-space: nowrap;
+}
+
+/* Leaves room for the footer, so it doesn't push the sidebars under the header at the end of a page. */
+@media (min-width: 64rem) {
+  [data-blume-nav-drawer],
+  [data-blume-toc] {
+    max-height: calc(100dvh - 8rem - 1px);
+  }
+}

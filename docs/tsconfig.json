@@ -1,0 +1,6 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": { "noUncheckedIndexedAccess": true },
+  "include": [".blume/.astro/types.d.ts", "**/*"],
+  "exclude": ["dist"],
+}

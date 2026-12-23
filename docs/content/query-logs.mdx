@@ -1,0 +1,141 @@
+---
+title: Query logs
+description: Connect BlockyUI to the query logs that Blocky writes, for every supported database and file format.
+sidebar:
+  order: 4
+---
+
+Connect BlockyUI to your query logs to search and filter the queries Blocky has saved. Charts and **Top Lists** cover the last hour, 24 hours, 7 days, or 30 days.
+
+The overview cards always use [Blocky's statistics](./configuration.mdx#turn-on-statistics). Without query logs, the chart and **Top Lists** also use those statistics for the last 24 hours.
+
+## Connect a log source
+
+A log source is the database, folder, or VictoriaLogs server where you store Blocky's queries.
+
+1. Turn on [query logging in Blocky](https://0xerr0r.github.io/blocky/latest/configuration/#query-logging) if you haven't already.
+2. In `blocky-ui.yml`, add a source under `logSources`. Match `type` to Blocky's `queryLog.type` and set `target` to the location BlockyUI can reach.
+3. Set `logs.source` on your server to the ID you chose under `logSources`. The example uses `main`.
+4. If you added a volume in Compose, run `docker compose up -d blocky-ui` to apply the change. Otherwise, restart BlockyUI.
+5. Look for **Query Logs** on the dashboard. If you see **Log queries failed**, [check the container log](./troubleshooting.mdx#log-queries-failed).
+
+```yaml title="blocky-ui.yml"
+servers:
+  home:
+    url: http://blocky:4000
+    logs:
+      source: main
+
+logSources:
+  main:
+    type: mysql
+    target:
+      host: mariadb
+      username: blocky
+      password: change-me
+      database: blocky
+```
+
+BlockyUI only reads from the source, so a read-only database user is enough. For other sources, keep `servers` from the example and replace `logSources` with the matching section below.
+
+| Blocky's `queryLog.type` | `target` in BlockyUI |
+| --- | --- |
+| `mysql` | The connection details, or a `mysql://` URL |
+| `postgresql`, `timescale` | The connection details, or a `postgresql://` URL |
+| `sqlite` | The path of the database file |
+| `csv`, `csv-client` | The path of the log folder |
+| `console` | The URL of [VictoriaLogs](#victorialogs) |
+
+## MySQL and MariaDB
+
+You can write the connection as a URL instead of separate fields. Convert Blocky's `target` to a MySQL URL for BlockyUI.
+
+```yaml title="Blocky's config.yml"
+target: blocky:change-me@tcp(mariadb:3306)/blocky
+```
+
+```yaml title="blocky-ui.yml"
+target: mysql://blocky:change-me@mariadb:3306/blocky
+```
+
+In a URL, special characters in the password have to be URL encoded. Separate fields take the password as it is.
+
+## PostgreSQL and Timescale
+
+```yaml title="blocky-ui.yml"
+logSources:
+  main:
+    type: postgresql # or timescale
+    target: postgresql://blocky:change-me@database:5432/blocky
+```
+
+## SQLite
+
+Mount the whole folder that holds Blocky's database, not only the `.db` file. SQLite can keep recent queries in a `-wal` file next to it, and BlockyUI needs that one too. For `target`, use the path of the `.db` file inside the BlockyUI container.
+
+```yaml title="docker-compose.yml"
+services:
+  blocky-ui:
+    volumes:
+      - ./blocky-ui.yml:/config/blocky-ui.yml
+      - ./blocky/logs:/logs
+```
+
+```yaml title="blocky-ui.yml"
+logSources:
+  main:
+    type: sqlite
+    target: /logs/blocky.db
+```
+
+## CSV files
+
+Mount the folder that Blocky writes to, the same way as for [SQLite](#sqlite), and use the folder as the `target`:
+
+```yaml title="blocky-ui.yml"
+logSources:
+  main:
+    type: csv # or csv-client, for one file per client per day
+    target: /logs
+```
+
+BlockyUI looks for `.log` files directly inside that folder. For `csv-client`, keep Blocky's filenames, such as `2026-01-15_laptop.log`.
+
+## VictoriaLogs
+
+With `queryLog.type: console`, Blocky writes queries to its console. Forward those logs to [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/) and preserve fields such as `prefix`, `question_name`, and `response_type`. BlockyUI searches VictoriaLogs for `prefix:queryLog`.
+
+```yaml title="blocky-ui.yml"
+logSources:
+  main:
+    type: console
+    consoleProvider: victorialogs
+    target: http://victoria-logs:9428
+```
+
+## Share one source between servers
+
+When several Blocky servers share a log source, define it once. Set a different `logs.hostname` for each server so BlockyUI can tell their queries apart.
+
+```yaml title="blocky-ui.yml"
+servers:
+  nas:
+    url: http://192.168.1.10:4000
+    logs:
+      source: main
+      hostname: blocky-nas
+  raspberry:
+    url: http://192.168.1.11:4000
+    logs:
+      source: main
+      hostname: blocky-raspberry
+
+logSources:
+  main:
+    type: postgresql
+    target: postgresql://blocky:change-me@database:5432/blocky
+```
+
+Use the hostname that Blocky saves with each query. In Docker, that's the `hostname` of the Blocky container. For VictoriaLogs, use its `instance` field.
+
+Queries that match none of your servers show up as **Unknown**.

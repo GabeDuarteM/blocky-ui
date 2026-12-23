@@ -1,0 +1,50 @@
+---
+import data from "blume:data";
+import PageLayout from "blume/components/layout/PageLayout.astro";
+import Demo from "../home/demo.astro";
+import Title from "../home/title.astro";
+
+const { config, navigation, fontCssVars } = data;
+---
+
+<PageLayout
+  site={{ title: config.title, description: config.description }}
+  logo={config.logo}
+  favicon={config.favicon}
+  navigation={navigation}
+  fontCssVars={fontCssVars}
+  themeMode={config.theme.mode}
+  searchEnabled={config.search.enabled}
+  siteUrl={config.site}
+  ogEnabled={config.og.enabled}
+  page={{
+    title: "BlockyUI, a dashboard for Blocky DNS",
+    description: config.description,
+    route: "/",
+  }}
+>
+  <section class="home">
+    <Title />
+    <Demo />
+  </section>
+</PageLayout>
+
+<style>
+.home {
+  position: relative;
+  padding: clamp(36px, 7svh, 72px) clamp(16px, 4vw, 56px) 110px;
+}
+.home::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    conic-gradient(
+      from 270deg at 2px 2px,
+      var(--blume-muted-foreground) 90deg,
+      transparent 0
+    )
+    9px 9px / 20px 20px;
+  opacity: 0.28;
+}
+</style>

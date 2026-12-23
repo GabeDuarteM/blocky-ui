@@ -257,3 +257,15 @@ jobs:
         run: |
           gh release create "v$VERSION" binaries/* --title "v$VERSION" \
             --notes-file release-notes.md --target "$GITHUB_SHA"
+
+  update-docs:
+    name: Rebuild docs
+    needs: release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Add the new release to the changelog
+        env:
+          DOCS_DEPLOY_HOOK: ${{ secrets.DOCS_DEPLOY_HOOK }}
+        if: env.DOCS_DEPLOY_HOOK != ''
+        run: curl --fail --silent --show-error --request POST "$DOCS_DEPLOY_HOOK"

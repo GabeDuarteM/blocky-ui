@@ -1,0 +1,204 @@
+---
+import { Image } from "astro:assets";
+import dark from "./demo-dark.png";
+import light from "./demo-light.png";
+
+const demo =
+  import.meta.env.PUBLIC_DEMO_URL ?? "https://blocky-ui-demo.vercel.app";
+---
+
+<div class="row">
+  <p>See and control your Blocky DNS servers from the browser.</p>
+  <nav aria-label="Get started">
+    <a href="/docs/installation">Install</a>
+    <a href="/docs">Docs</a>
+  </nav>
+</div>
+<div class="frame">
+  <div class="bar">
+    <span>Live demo with sample data</span>
+    <a class="full-screen" href={demo}>Open full screen</a>
+  </div>
+  <div class="crop">
+    <!-- A hidden lazy iframe never loads, so phones don't pay for the demo. -->
+    <iframe
+      class="wide"
+      src={demo}
+      title="BlockyUI live demo"
+      loading="lazy"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+    ></iframe>
+    <a class="narrow" href={demo}>
+      <Image class="dark" src={dark} alt="The BlockyUI dashboard" width={780} />
+      <Image
+        class="light"
+        src={light}
+        alt="The BlockyUI dashboard"
+        width={780}
+      />
+      <span>Try the live demo</span>
+    </a>
+  </div>
+  <i></i><i></i><i></i><i></i>
+</div>
+
+<style>
+.row,
+.frame {
+  position: relative;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 40px;
+}
+.row p {
+  background: var(--blume-background);
+  font-size: 19px;
+  line-height: 1.4;
+  max-width: 30em;
+}
+.wide {
+  display: block;
+}
+nav {
+  display: flex;
+  flex-shrink: 0;
+}
+nav a {
+  padding: 13px 22px;
+  font-size: 17px;
+  font-weight: 500;
+  background: var(--blume-background);
+  border: 1px solid var(--blume-foreground);
+}
+nav a + a {
+  border-left: 0;
+}
+nav a:first-child,
+nav a:hover {
+  background: var(--blume-foreground);
+  color: var(--blume-background);
+}
+.frame {
+  margin-top: 36px;
+  padding: 4px;
+  background: var(--blume-foreground);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 18px 4px;
+  color: var(--blume-background);
+  font-weight: 500;
+}
+.full-screen {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.full-screen:hover {
+  text-decoration-thickness: 2px;
+}
+.full-screen:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.crop {
+  height: calc(100svh - 150px);
+  overflow: hidden;
+  background: var(--blume-background);
+}
+/* The demo follows the color scheme set here. */
+iframe {
+  display: block;
+  width: 100%;
+  --demo-title: 118px;
+  height: calc(100% + var(--demo-title));
+  margin-top: calc(-1 * var(--demo-title));
+  border: 0;
+  color-scheme: light;
+}
+:root[data-theme="dark"] iframe {
+  color-scheme: dark;
+}
+.narrow {
+  display: none;
+}
+/* Pixel corners, drawn on top. A clip-path over the demo gives the same look but makes scrolling slow without a GPU. */
+.frame > i {
+  --page: linear-gradient(var(--blume-background) 0 0);
+  --line: linear-gradient(var(--blume-foreground) 0 0);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  background:
+    var(--page) 0 0 / 8px 16px,
+    var(--page) 8px 0 / 8px 8px,
+    var(--line) 0 0 / 12px 20px,
+    var(--line) 0 0 / 20px 12px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.frame > i:nth-of-type(even) {
+  left: auto;
+  right: 0;
+  scale: -1 1;
+}
+.frame > i:nth-of-type(n + 3) {
+  top: auto;
+  bottom: 0;
+  scale: 1 -1;
+}
+.frame > i:nth-of-type(4) {
+  scale: -1 -1;
+}
+@media (max-width: 860px) {
+  .row {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-top: 28px;
+  }
+  nav a {
+    padding: 12px 15px;
+    font-size: 16px;
+  }
+  .crop {
+    height: auto;
+  }
+  .wide,
+  .bar {
+    display: none;
+  }
+  .narrow {
+    position: relative;
+    display: block;
+  }
+  .narrow img {
+    width: 100%;
+    height: auto;
+  }
+  .narrow span {
+    position: absolute;
+    inset: auto 0 28px;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 13px 22px;
+    font-size: 17px;
+    font-weight: 500;
+    background: var(--blume-foreground);
+    color: var(--blume-background);
+  }
+  :root:not([data-theme="dark"]) .dark,
+  :root[data-theme="dark"] .light {
+    display: none;
+  }
+}
+</style>

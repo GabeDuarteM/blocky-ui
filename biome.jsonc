@@ -22,6 +22,8 @@
   "tailwind": {
     "stylesheet": "./src/styles/globals.css",
   },
+  // Without this, Biome only sees the frontmatter of .astro files and calls everything the template uses unused.
+  "html": { "experimentalFullSupportEnabled": true },
   "css": {
     "parser": {
       "tailwindDirectives": true,
