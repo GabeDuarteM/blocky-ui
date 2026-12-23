@@ -1,0 +1,31 @@
+name: Bombadil
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  explore:
+    name: Explore the dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project
+      - run: bun run test:bombadil --duration 60
+        # A job timeout skips the upload below, so this step stops first.
+        timeout-minutes: 80
+      - name: Upload traces and reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bombadil
+          path: test-results/bombadil/
+          retention-days: 14
+          if-no-files-found: error
