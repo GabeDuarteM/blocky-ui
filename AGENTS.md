@@ -9,13 +9,14 @@ Blocky UI is a dashboard for the Blocky DNS proxy. Use Bun for package managemen
 
 ## Oracle-first testing
 
-- For every fix or feature, strengthen the oracle that owns the behavior or add an `*.oracle.test.ts` or `*.oracle.test.tsx` file using `oracleProperty` from `@tanstack/oracles`. Never add or edit standalone unit tests. Leave existing tests unchanged until their coverage can be removed.
-- State a general behavioral law and its source. Compute expected results independently of production code. Keep production calls in the driver. For stateful behavior, generate operation sequences and compare after every step.
-- Save each regression as a named `histories.fixed` case and generate variations around it. Use constructed histories for important states and calibrations to show that incorrect results fail.
-- Before removing a test, show the oracle covers its behavior by replaying the old defect or catching an equivalent mutation. Keep testing against real providers and in Playwright. Reuse an oracle's model when those tests need the same expected result.
-- Run `bun run test:oracles` for the regular suite. Run the relevant gap check separately when changing a law or migrating coverage. Report what it caught and any remaining gaps.
-- Investigate each new or changed gap. Reproduce the behavior, fix bugs and missing coverage, and rerun the affected mutations. Record a remaining gap only with a specific reason and evidence. Never weaken a law, test an implementation detail for the score, or bulk accept a report.
-- Use the comparison at the end of the gap check. Reuse unchanged reviews and check each flagged oracle once. If a previously caught mutation escapes or disappears, investigate before updating the baseline. Confirm with a full run. See [reviewing mutation gaps](CONTRIBUTING.md#reviewing-mutation-gaps).
+- In the PR, prove that every fix or feature works, using a repro, temporary test, trace or before/after captures.
+- Keep a test only if it catches a realistic regression missed by types, lint and existing tests **and** the regression would break something users rely on or affect auth, secrets, data correctness or provider compatibility. No new test is fine, especially for wording, cosmetic changes and dev or CI tooling.
+- Extend the oracle covering the behavior. Only if none exists, add an `*.oracle.test.ts` or `*.oracle.test.tsx` file using `oracleProperty` from `@tanstack/oracles`. `bun run lint:oracles` rejects new or edited standalone unit tests.
+- State the behavioral law and its source. Compute expectations independently. Call production code only in the driver. For stateful behavior, generate operation sequences and compare after each step.
+- Save regressions you keep as named `histories.fixed` cases and generate variations. Construct histories for important states and use calibrations to prove wrong results fail.
+- Leave existing unit tests unchanged until the oracle catches the old defect or an equivalent mutation. Only then remove them. Keep real-provider and Playwright tests and reuse the model for shared expectations.
+- Run `bun run test:oracles`. When you change an oracle or the code it covers, also run the relevant [gap check](CONTRIBUTING.md#checking-for-gaps). It only tests the lines your branch changed. If it reports 0 mutants on changed lines, it tested nothing, so use `--full`.
+- Fix each gap or explain in the PR why it's fine. Never weaken a law or test implementation details to close one. When rewriting an oracle, run `--full` before and after and confirm nothing caught before now escapes.
 
 ## Provider compatibility
 

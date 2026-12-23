@@ -8,6 +8,10 @@ on:
     branches:
       - main
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 env:
   CI: true
 
@@ -25,18 +29,22 @@ jobs:
           TEST_POLICY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
 
   e2e:
-    name: E2E
+    name: E2E ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2 ]
     steps:
       - uses: actions/checkout@v7
       - name: Run end-to-end tests
-        run: bash scripts/e2e.sh
+        run: bash scripts/e2e.sh --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload browser failure details
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-test-results
+          name: e2e-test-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
