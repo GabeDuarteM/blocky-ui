@@ -20,7 +20,7 @@
     "typecheck": "tsc --noEmit",
     "changeset": "bun x @changesets/cli",
     "release:version": "bun scripts/release-notes/version.ts",
-    "release:format": "bun scripts/release-notes/publish.ts",
+    "release:notes": "bun scripts/release-notes/notes.ts",
     "verify": "bun run --parallel lint lint:oracles typecheck knip checkdupe",
     "generate:csv": "bunx tsx scripts/generate-querylog-csv.ts --output ./generated-logs --rows 10000 --days 1",
     "generate:csv-client": "bunx tsx scripts/generate-querylog-csv.ts --output ./generated-logs --rows 10000 --days 1 --type csv-client --clients 5",

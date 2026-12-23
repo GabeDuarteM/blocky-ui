@@ -1,13 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { z } from "zod";
 import { getFirstTimeContributors } from "./contributors";
 import { formatChangelog } from "./format";
-
-async function readVersion() {
-  const manifest = JSON.parse(await readFile("package.json", "utf8"));
-  return z.object({ version: z.string() }).parse(manifest).version;
-}
+import { readVersion } from "./read-version";
 
 async function prepareRelease() {
   const changesets = (await readdir(".changeset"))
