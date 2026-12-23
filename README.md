@@ -14,7 +14,6 @@ BlockyUI is a dashboard for your [Blocky DNS](https://github.com/0xERR0R/blocky)
 - See statistics for the last 24 hours
 - Search and filter past queries, with charts for up to 30 days (needs [query logs](https://blocky-ui.vercel.app/docs/query-logs))
 - Manage several Blocky servers from one page
-- Protect the dashboard with a password
 
 ## 🏁 Getting Started
 
@@ -37,10 +36,6 @@ docker run -d \
 ```
 
 The [installation guide](https://blocky-ui.vercel.app/docs/installation) also covers Docker Compose and executables that run without Docker, and [configuration](https://blocky-ui.vercel.app/docs/configuration) lists every option.
-
-### Password protection
-
-BlockyUI has no login by default. Before you open it to the internet, [set a password and close Blocky's own API](https://blocky-ui.vercel.app/docs/password).
 
 ## ⭐ Star History
 
