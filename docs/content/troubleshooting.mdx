@@ -1,0 +1,62 @@
+---
+title: Troubleshooting
+description: Fixes for the most common problems when you set up BlockyUI.
+sidebar:
+  order: 6
+---
+
+For configuration and query log errors, check the BlockyUI container log. If you chose a different container name, replace `blocky-ui` in this command. If you run the executable, the errors show up in its terminal instead.
+
+```bash
+docker logs blocky-ui
+```
+
+## BlockyUI can't reach my server
+
+In Docker, BlockyUI connects from inside its container, so an address that works in your browser may not work there.
+
+- In Docker, don't use `localhost` or `127.0.0.1` in `url`. That's the BlockyUI container itself.
+- Check that `ports.http` is set in Blocky's configuration, and that `url` uses that port.
+- If Blocky runs in another Compose project, use the IP address of its machine. You can also [connect the containers to the same network](https://docs.docker.com/compose/how-tos/networking/) and use Blocky's service name.
+- If the API is behind a proxy, check the [headers BlockyUI sends](./configuration.mdx#send-headers-to-blocky).
+
+## My configuration file is ignored
+
+If BlockyUI finds no file, it uses the [legacy environment variables](./configuration.mdx#move-from-environment-variables). The default API address is `http://localhost:4000`. Without the file, the dashboard also runs without your password.
+
+- In Docker, check that the file is mounted at `/config/blocky-ui.yml` inside the container.
+- With the executable, start it from the folder that holds `blocky-ui.yml`.
+- If you set `BLOCKY_UI_CONFIG`, use the path inside the container. If BlockyUI can't read that path, it reports an error and stops looking.
+- Versions 2.1.0 to 2.3.0 only read the file when `BLOCKY_UI_CONFIG` is set.
+- Restart BlockyUI after you change the file.
+
+## "Invalid Blocky UI configuration at"
+
+The message points to a setting or section to check. For example, `servers.nas.logs.source: Unknown log source` means that the `nas` server points at a source that isn't under `logSources`.
+
+Setting names have to match exactly, and unknown ones are errors. Compare yours with [all options](./configuration.mdx#all-options).
+
+## Logging in fails behind a proxy
+
+Check that `X-Forwarded-Host` matches the hostname in your browser, including any nonstandard port. If the proxy doesn't send that header, check `Host` instead. See [proxy settings for HTTPS](./password.mdx#open-blockyui-to-the-internet).
+
+## "Statistics unavailable" or missing overview cards
+
+The overview cards need Blocky v0.33.0 or newer, with [statistics turned on](./configuration.mdx#turn-on-statistics). Connecting query logs alone won't show these cards.
+
+## "Log queries failed"
+
+The dashboard lists the IDs of the affected log sources. Look for each ID in the container log to find out why it failed.
+
+- **Connection refused, or host not found:** the database address has to work from inside the BlockyUI container.
+- **Access denied:** check the username and password. In a connection URL, special characters in the password have to be URL encoded.
+- **Invalid URL, or only `(ECONNREFUSED)` on MySQL:** the `target` is probably in [Blocky's own format](./query-logs.mdx#mysql-and-mariadb). Use a `mysql://` URL or separate connection fields in BlockyUI.
+- **No such file, or permission denied:** mount the log folder into the BlockyUI container. The container runs as user ID 1001, so that user needs to be able to read the files.
+
+## All queries show up as Unknown
+
+If **Server** shows **Unknown** in **Query Logs**, check `logs.hostname` in `blocky-ui.yml`. For a [shared source](./query-logs.mdx#share-one-source-between-servers), set it on each server to the hostname recorded in the logs. If only one server writes to the source, remove `hostname`.
+
+## Still stuck?
+
+[Open an issue](https://github.com/GabeDuarteM/blocky-ui/issues/new/choose), or ask in the [discussions](https://github.com/GabeDuarteM/blocky-ui/discussions).

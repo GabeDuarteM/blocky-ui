@@ -15,6 +15,7 @@
     "drizzle.config.*.ts",
     "src/server/logs/__tests__/containers.ts",
   ],
+  "ignore": ["docs/**"],
   "ignoreBinaries": ["podman"],
   "ignoreExportsUsedInFile": {
     "interface": true,

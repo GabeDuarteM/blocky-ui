@@ -12,11 +12,6 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
 import { useMemo } from "react";
 import SuperJSON from "superjson";
-import type { DemoServerCount } from "~/demo/config";
-import {
-  DEMO_CONFIGURATION_HEADER,
-  DEMO_SERVER_COUNT_HEADER,
-} from "~/demo/config";
 import type { AppRouter } from "./app-router";
 import { redirectOnUnauthorized } from "./redirect-on-unauthorized";
 
@@ -45,12 +40,10 @@ export type RouterOutputs = inferRouterOutputs<AppRouter>;
 
 export function TRPCReactProvider({
   children,
-  demoConfiguration,
-  demoServerCount,
+  headers,
 }: {
   children: React.ReactNode;
-  demoConfiguration?: string;
-  demoServerCount?: DemoServerCount;
+  headers?: Record<string, string>;
 }) {
   const queryClient = getQueryClient();
 
@@ -70,20 +63,11 @@ export function TRPCReactProvider({
             fetch: redirectOnUnauthorized(fetch, (path) =>
               window.location.assign(path),
             ),
-            headers: () => {
-              const headers = new Headers();
-              if (demoConfiguration) {
-                headers.set(DEMO_CONFIGURATION_HEADER, demoConfiguration);
-              }
-              if (demoServerCount !== undefined) {
-                headers.set(DEMO_SERVER_COUNT_HEADER, String(demoServerCount));
-              }
-              return headers;
-            },
+            headers,
           }),
         ],
       }),
-    [demoConfiguration, demoServerCount],
+    [headers],
   );
 
   return (

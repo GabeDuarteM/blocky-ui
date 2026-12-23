@@ -22,6 +22,7 @@ interface BlockingState extends BlockingStatus {
 }
 
 const blockingStates = new Map<string, BlockingState>();
+const MAX_BLOCKING_STATES = 10_000;
 
 function getBlockingState(request: Request): BlockingState {
   const id = request.headers.get(DEMO_SERVER_ID_HEADER) ?? "default";
@@ -37,6 +38,11 @@ function getBlockingState(request: Request): BlockingState {
     disabledGroups: [],
   };
   blockingStates.set(id, state);
+
+  const [oldest] = blockingStates.keys();
+  if (oldest !== undefined && blockingStates.size > MAX_BLOCKING_STATES) {
+    blockingStates.delete(oldest);
+  }
 
   return state;
 }

@@ -5,9 +5,13 @@ import type { Configuration } from "~/server/config/schema";
 import { createLogCoordinator } from "~/server/logs/coordinator";
 import { DemoLogProvider } from "~/server/logs/demo-provider";
 
-function createDemoScenario(count: DemoServerCount) {
+function createDemoServers(
+  count: DemoServerCount,
+  visitor: string,
+): Configuration {
   const servers = demoServers(count);
-  const configuration: Configuration = {
+
+  return {
     demoMode: true,
     servers: Object.fromEntries(
       servers.map(({ id, name }) => [
@@ -15,7 +19,7 @@ function createDemoScenario(count: DemoServerCount) {
         {
           name,
           url: env.BLOCKY_API_URL,
-          headers: { [DEMO_SERVER_ID_HEADER]: id },
+          headers: { [DEMO_SERVER_ID_HEADER]: `${visitor}/${id}` },
           logs: { source: id },
         },
       ]),
@@ -24,34 +28,32 @@ function createDemoScenario(count: DemoServerCount) {
       servers.map(({ id }) => [id, { type: "csv", target: "demo" }]),
     ),
   };
-
-  return {
-    configuration,
-    async fetch(request: Request) {
-      const { mockBlockyApi } = await import("~/mocks/handlers");
-      return mockBlockyApi(request);
-    },
-    logs: createLogCoordinator(
-      configuration,
-      async () => new DemoLogProvider(),
-    ),
-  };
 }
 
-const scenarios = new Map<
+const coordinators = new Map<
   DemoServerCount,
-  ReturnType<typeof createDemoScenario>
+  ReturnType<typeof createLogCoordinator>
 >();
 
-export function getDemoScenario(count: DemoServerCount) {
-  const existing = scenarios.get(count);
+async function fetchFromMocks(request: Request) {
+  const { mockBlockyApi } = await import("~/mocks/handlers");
+  return mockBlockyApi(request);
+}
 
-  if (existing) {
-    return existing;
+export function getDemoScenario(count: DemoServerCount, visitor = "") {
+  let logs = coordinators.get(count);
+
+  if (!logs) {
+    logs = createLogCoordinator(
+      createDemoServers(count, ""),
+      async () => new DemoLogProvider(),
+    );
+    coordinators.set(count, logs);
   }
 
-  const scenario = createDemoScenario(count);
-  scenarios.set(count, scenario);
-
-  return scenario;
+  return {
+    configuration: createDemoServers(count, visitor),
+    fetch: fetchFromMocks,
+    logs,
+  };
 }

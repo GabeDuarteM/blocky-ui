@@ -1,0 +1,35 @@
+---
+title: BlockyUI
+description: What BlockyUI does and what each part needs from your Blocky server.
+sidebar:
+  label: Introduction
+  order: 1
+---
+
+BlockyUI is a dashboard for your existing [Blocky DNS](https://github.com/0xERR0R/blocky) server.
+
+![The BlockyUI dashboard](./screenshot.png)
+
+## What you can do
+
+- Pause blocking, for a few minutes or until you turn it back on.
+- Look up a domain and see whether Blocky blocks it.
+- Clear the DNS cache and reload the allowlists and denylists.
+- See statistics for the last 24 hours.
+- Search and filter past queries, with charts for up to 30 days.
+- Manage several Blocky servers from one page.
+- [Protect the dashboard with a password](./password.mdx).
+
+## What each part needs
+
+Start with Blocky's HTTP API. You can turn on statistics and query logging separately.
+
+| Part | What you need |
+| --- | --- |
+| Blocking controls, query tool, cache and lists | The HTTP API, set with [`ports.http`](https://0xerr0r.github.io/blocky/latest/configuration/#ports-addresses-configuration) |
+| Overview cards for the last 24 hours | [Statistics](./configuration.mdx#turn-on-statistics) turned on in Blocky v0.33.0 or newer |
+| Query history and filters | [Query logs connected to BlockyUI](./query-logs.mdx) |
+
+Charts and **Top Lists** use your query logs for up to 30 days. Without connected logs, they use the last 24 hours of Blocky's statistics.
+
+Next, [install BlockyUI](./installation.mdx).

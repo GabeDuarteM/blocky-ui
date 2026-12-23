@@ -1,0 +1,137 @@
+---
+title: Installation
+description: Run BlockyUI with Docker Compose, Docker or a standalone executable, and connect it to your Blocky server.
+sidebar:
+  order: 2
+---
+
+BlockyUI needs access to Blocky's HTTP API. If it's off, add `http` under `ports` in Blocky's configuration and restart Blocky.
+
+```yaml title="Blocky's config.yml"
+ports:
+  dns: 53
+  http: 4000
+```
+
+> [!WARNING]
+> BlockyUI has no login by default. All the ways to run it below make port 3000 available to other devices on your network. Anyone who can reach it can pause blocking and read any connected query logs. Keep access private or [set up password protection and HTTPS](./password.mdx) before you expose the dashboard.
+
+## Create the configuration
+
+Create a `blocky-ui.yml` file with the address of your Blocky server. This example assumes that both containers share a Docker network and the Blocky service is named `blocky`.
+
+```yaml title="blocky-ui.yml"
+servers:
+  home:
+    url: http://blocky:4000
+```
+
+If Blocky runs outside that network, use an API address the container can reach, such as `http://192.168.1.10:4000`. Inside the BlockyUI container, `localhost` points to BlockyUI itself. It only works when you [run BlockyUI without Docker](#run-it-without-docker) on the same machine as Blocky.
+
+> [!NOTE]
+> Versions 2.1.0 to 2.3.0 don't look for the file on their own. For those, also set `BLOCKY_UI_CONFIG=/config/blocky-ui.yml` in the container.
+
+Choose [Docker Compose](#run-it-with-docker-compose), [`docker run`](#run-it-with-docker), or an [executable that needs no Docker](#run-it-without-docker).
+
+## Run it with Docker Compose
+
+1. If you already run Blocky with Compose, add `blocky-ui` under the existing `services` key. Otherwise, create a `docker-compose.yml` file. Keep `blocky-ui.yml` next to it.
+
+   ```yaml title="docker-compose.yml"
+   services:
+     blocky-ui:
+       image: ghcr.io/gabeduartem/blocky-ui:latest
+       container_name: blocky-ui
+       restart: unless-stopped
+       ports:
+         - 3000:3000
+       volumes:
+         - ./blocky-ui.yml:/config/blocky-ui.yml
+   ```
+
+   If you also want to run Blocky in this file, put its configuration in `./blocky/config.yml`. Add this service under `services`, at the same level as `blocky-ui`.
+
+   ```yaml title="docker-compose.yml"
+     blocky:
+       image: spx01/blocky
+       container_name: blocky
+       hostname: blocky
+       restart: unless-stopped
+       volumes:
+         - ./blocky/config.yml:/app/config.yml
+         - /etc/localtime:/etc/localtime:ro
+       ports:
+         - 53:53/tcp
+         - 53:53/udp
+   ```
+
+2. From the folder with `docker-compose.yml`, start the services.
+
+   ```bash
+   docker compose up -d
+   ```
+
+## Run it with Docker
+
+Run this command from the folder with `blocky-ui.yml`. If you use `http://blocky:4000`, join Blocky's Docker network. Add `--network my-network` before the image name and replace `my-network` with the network's name, which `docker network ls` shows.
+
+```bash
+docker run -d \
+  --name blocky-ui \
+  -p 3000:3000 \
+  -v "$(pwd)/blocky-ui.yml:/config/blocky-ui.yml" \
+  ghcr.io/gabeduartem/blocky-ui:latest
+```
+
+## Run it without Docker
+
+Releases newer than 2.3.0 include executables for Linux, macOS, Windows and FreeBSD, on x64 and ARM64.
+
+1. Download the [executable for your system](https://github.com/GabeDuarteM/blocky-ui/releases/latest) into the folder with `blocky-ui.yml`. On Alpine Linux, pick a file that ends in `-musl` and run `apk add libstdc++`.
+
+2. On Linux, macOS or FreeBSD, make the file executable. Use the name of the file you downloaded.
+
+   ```bash
+   chmod +x blocky-ui-linux-x64
+   ```
+
+3. Start it from that folder, because BlockyUI looks for `blocky-ui.yml` in the folder you start it from.
+
+   ```bash
+   ./blocky-ui-linux-x64
+   ```
+
+   macOS blocks the first launch because the file isn't signed. Allow it under **System Settings > Privacy & Security**.
+
+To use another port, set the `PORT` environment variable. To listen on a single address, set `HOSTNAME`.
+
+## Check the connection
+
+Open `http://localhost:3000` on the machine that runs BlockyUI. From another machine, replace `localhost` with that machine's IP address. **Blocking Status** should show **Enabled** or **Disabled**. If it shows **Unknown**, [check the connection to Blocky](./troubleshooting.mdx#blockyui-cant-reach-my-server).
+
+## Choose an image tag
+
+| Tag | What you get |
+| --- | --- |
+| `latest` | The latest release |
+| `2.3.0` | One specific release |
+| `main` | The latest build from the main branch |
+
+The releases are also on Docker Hub, as `gabrielduartem/blocky-ui`.
+
+## Update
+
+Read the [changelog](/changelog) before you move to a new major version. If you use Compose, run these commands from the folder with `docker-compose.yml`.
+
+```bash
+docker compose pull blocky-ui
+docker compose up -d blocky-ui
+```
+
+If you used `docker run`, pull the new image and recreate the container with the same settings. If you use an executable, download the new one and replace the old file.
+
+## Next steps
+
+- [Configure more servers, statistics, headers, or secrets](./configuration.mdx).
+- [Set a password](./password.mdx) for the dashboard.
+- [Connect your query logs](./query-logs.mdx) to search past queries.

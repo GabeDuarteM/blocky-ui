@@ -6,6 +6,7 @@ Blocky UI is a dashboard for the Blocky DNS proxy. Use Bun for package managemen
 
 - After code changes, run `bun run verify` and resolve failures introduced by the change.
 - Run the tests relevant to changed behavior with `bun run test <path>`. This runs Vitest.
+- When you take screenshots, use the GPU. Without it, the dark background gets faint rings that real browsers don't show.
 
 ## Oracle-first testing
 
@@ -49,3 +50,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

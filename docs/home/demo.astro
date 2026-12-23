@@ -1,0 +1,88 @@
+---
+import { Image } from "astro:assets";
+import dark from "./demo-dark.png";
+import light from "./demo-light.png";
+
+const demo =
+  import.meta.env.PUBLIC_DEMO_URL ?? "https://blocky-ui-demo.vercel.app";
+---
+
+<div
+  class="max-w-page relative mx-auto mt-7 flex flex-col items-start justify-between gap-6 md:mt-10 md:flex-row md:items-center"
+>
+  <p class="max-w-xl bg-background text-xl">
+    The missing dashboard for your Blocky DNS servers.
+  </p>
+  <nav
+    class="flex shrink-0 font-medium *:border *:border-foreground *:bg-background *:px-4 *:py-3 *:not-first:border-l-0 *:first:bg-foreground *:first:text-background *:hover:bg-foreground *:hover:text-background md:text-lg md:*:px-5"
+    aria-label="Get started"
+  >
+    <a href="/docs/installation">Install</a>
+    <a href="/docs">Docs</a>
+  </nav>
+</div>
+<div class="max-w-page relative mx-auto mt-9 bg-foreground p-1">
+  <div
+    class="hidden h-10 items-center justify-between px-4.5 pb-1 font-medium text-background md:flex"
+  >
+    <span>Live demo with sample data</span>
+    <a
+      class="underline underline-offset-4 hover:decoration-2 focus-visible:outline-current"
+      href={demo}
+    >
+      Open full screen
+    </a>
+  </div>
+  <div class="overflow-hidden bg-background md:h-[calc(100svh-150px)]">
+    <!-- A hidden lazy iframe never loads, so phones don't pay for the demo. -->
+    <!-- The demo follows the color scheme set here. -->
+    <iframe
+      class="-mt-(--demo-title) hidden h-[calc(100%+var(--demo-title))] w-full scheme-light [--demo-title:118px] md:block dark:scheme-dark"
+      src={demo}
+      title="BlockyUI live demo"
+      loading="lazy"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+    ></iframe>
+    <a class="relative block md:hidden" href={demo}>
+      <Image
+        class="hidden w-full dark:block"
+        src={dark}
+        alt="The BlockyUI dashboard"
+        width={780}
+      />
+      <Image
+        class="w-full dark:hidden"
+        src={light}
+        alt="The BlockyUI dashboard"
+        width={780}
+      />
+      <span
+        class="absolute inset-x-0 bottom-7 mx-auto w-fit bg-foreground px-5 py-3 text-lg font-medium text-background"
+      >
+        Try the live demo
+      </span>
+    </a>
+  </div>
+  <i class="corner top-0 left-0"></i>
+  <i class="corner top-0 right-0 -scale-x-100"></i>
+  <i class="corner bottom-0 left-0 -scale-y-100"></i>
+  <i class="corner right-0 bottom-0 -scale-100"></i>
+</div>
+
+<style>
+/* Pixel corners, drawn on top. A clip-path over the demo gives the same look but makes scrolling slow without a GPU. */
+.corner {
+  --page: linear-gradient(var(--blume-background) 0 0);
+  --line: linear-gradient(var(--blume-foreground) 0 0);
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  background:
+    var(--page) 0 0 / 8px 16px,
+    var(--page) 8px 0 / 8px 8px,
+    var(--line) 0 0 / 12px 20px,
+    var(--line) 0 0 / 20px 12px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+</style>

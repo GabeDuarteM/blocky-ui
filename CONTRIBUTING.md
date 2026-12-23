@@ -67,6 +67,24 @@ bun run test src/server/logs
 
 Integration tests use testcontainers and require Docker or Podman to be running.
 
+To try a provider with real query logs, run `bun run log-data --help`. It exports a read-only MySQL snapshot and copies it into disposable MySQL, PostgreSQL, Timescale, SQLite, CSV or VictoriaLogs stores. See the [data transfer guide](scripts/log-data/README.md) for setup, timezone handling and format differences.
+
+### Documentation
+
+The website and its docs live in `docs/`, as a separate project with its own dependencies. The pages are the Markdown files in `docs/content/`.
+
+```bash
+cd docs
+bun install
+bun run dev
+```
+
+The homepage embeds the hosted demo. To embed your local one instead, run BlockyUI with `demoMode: true` and set `PUBLIC_DEMO_URL=http://localhost:3000` for the docs.
+
+Run `bun run check` in `docs/` before pushing. It finds broken links and type errors.
+
+When a feature changes how people install or configure BlockyUI, update its page in the same PR. The site is rebuilt from `main` on every merge, so if the feature is not released yet, mention which version it needs.
+
 ### Oracle-first testing
 
 For every fix or feature, include proof in the PR that it works. A command that reproduces the issue, a temporary test, a trace or before/after captures all work.

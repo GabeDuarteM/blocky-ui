@@ -1,0 +1,74 @@
+<div
+  class="absolute inset-x-0 top-0 h-svh overflow-clip transition-opacity duration-200 motion-reduce:hidden"
+  data-queries
+  aria-hidden="true"
+></div>
+<h1
+  class="max-w-page relative -mx-1 font-title text-[calc(var(--square)*27)] leading-[0.74] tracking-normal whitespace-nowrap [--square:calc(min(100vw-max(40px,9vw),860px,200svh)/96)] md:mx-auto"
+  data-title
+>
+  <span aria-hidden="true">&gt;&nbsp;</span>BlockyUI
+</h1>
+<canvas
+  class="pointer-events-none fixed top-0 left-0 z-45 origin-top-left in-data-logo-docked:invisible in-data-logo-docked:opacity-0 in-data-logo-docked:transition-[opacity,visibility] motion-reduce:hidden"
+  data-logo
+  aria-hidden="true"
+></canvas>
+
+<script>
+import { createLogo } from "./logo.ts";
+import { sendQueries } from "./queries.ts";
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+const start = async (signal: AbortSignal) => {
+  const queries = document.querySelector<HTMLElement>("[data-queries]");
+  const title = document.querySelector<HTMLElement>("[data-title]");
+  const canvas = document.querySelector<HTMLCanvasElement>("[data-logo]");
+  const header = document.querySelector<HTMLElement>("[data-blume-header]");
+  const brand = header?.querySelector<HTMLAnchorElement>("a[href='/']");
+  if (!(queries && title && canvas && header && brand)) {
+    return;
+  }
+  brand.setAttribute("aria-label", "BlockyUI, back to top");
+  brand.addEventListener(
+    "click",
+    (event) => {
+      event.preventDefault();
+      scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
+    },
+    { signal },
+  );
+  let logo: Awaited<ReturnType<typeof createLogo>>;
+  try {
+    logo = await createLogo(
+      { canvas, title, header, brand },
+      reducedMotion,
+      signal,
+    );
+  } finally {
+    // Without the drawn logo nothing scrolls into the header, so it shows its own.
+    if (!(logo || signal.aborted)) {
+      document.documentElement.toggleAttribute("data-logo-docked", true);
+    }
+  }
+  if (logo) {
+    sendQueries(queries, logo, reducedMotion, signal);
+  }
+};
+
+// Blume swaps pages without a full load, so this starts on every visit and stops when leaving.
+document.addEventListener("astro:page-load", () => {
+  const visit = new AbortController();
+  document.addEventListener("astro:before-swap", () => visit.abort(), {
+    once: true,
+  });
+  start(visit.signal);
+});
+</script>
+
+<style is:global>
+html:not([data-logo-docked]):has([data-home]) [data-blume-header] a[href="/"] {
+  visibility: hidden;
+}
+</style>
