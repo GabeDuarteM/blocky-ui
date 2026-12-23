@@ -107,7 +107,7 @@ A gap check makes small breaking changes (mutations) to production code and repo
 
 Use `bun run test:oracle-gaps` for query logs or `bun run test:oracle-gaps:<campaign>` for the others. [campaigns.ts](scripts/oracle-gaps/campaigns.ts) lists the files each campaign covers. Add new files there.
 
-For each gap, fix the bug or extend the oracle. If it's fine as it is, explain why in your PR. A gap doesn't fail the command, so read the report it prints. To recheck only the gaps from an earlier run, pass `--gaps-of` with that run's output directory, plus `--full` if you used it there.
+For each gap, fix the bug or extend the oracle. If it's fine as it is, explain why in your PR. Neither a gap nor a failing oracle fails the command, so read the report it prints. Fix failing oracles first. To recheck only the gaps from an earlier run, pass `--gaps-of` with that run's output directory, plus `--full` if you used it there.
 
 If it reports 0 mutants on changed lines, it tested nothing. That happens when you only change an oracle or only delete code. Add `--full` to test everything. When you rewrite an oracle, do that before and after, and make sure everything caught before is still caught. The full query log check takes about half an hour.
 
