@@ -2,7 +2,7 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { NextRequest } from "next/server";
 import { afterAll, vi } from "vitest";
-import { DEMO_SERVER_COUNT_HEADER } from "~/demo/config";
+import { DEMO_SERVER_COUNT_HEADER, DEMO_VISITOR_HEADER } from "~/demo/config";
 
 vi.hoisted(function useDemoMode() {
   vi.stubEnv("NODE_ENV", "production");
@@ -12,17 +12,30 @@ vi.hoisted(function useDemoMode() {
 afterAll(() => vi.unstubAllEnvs());
 
 type Step =
-  | { type: "enable"; serverIds: string[] }
-  | { type: "disable"; serverIds: string[]; seconds: number; groups: string[] }
+  | { type: "enable"; visitor: string; serverIds: string[] }
+  | {
+      type: "disable";
+      visitor: string;
+      serverIds: string[];
+      seconds: number;
+      groups: string[];
+    }
   | { type: "wait"; seconds: number };
 
+const visitors = ["ana", "ben"];
 const allServers = ["default", "demo-2"];
+const visitor = fc.constantFrom(...visitors);
 const targets = fc.subarray(allServers, { minLength: 1 });
 const steps = fc.array(
   fc.oneof(
-    fc.record({ type: fc.constant("enable" as const), serverIds: targets }),
+    fc.record({
+      type: fc.constant("enable" as const),
+      visitor,
+      serverIds: targets,
+    }),
     fc.record({
       type: fc.constant("disable" as const),
+      visitor,
       serverIds: targets,
       seconds: fc.constantFrom(0, 1, 60, 300),
       groups: fc.subarray(["ads", "malware"]),
@@ -40,6 +53,7 @@ function unavailable(): never {
 }
 
 async function call(
+  visitorId: string,
   procedure: string,
   input: Record<string, unknown>,
   method: "GET" | "POST",
@@ -56,6 +70,7 @@ async function call(
       headers: {
         "content-type": "application/json",
         [DEMO_SERVER_COUNT_HEADER]: "2",
+        [DEMO_VISITOR_HEADER]: visitorId,
       },
       body: method === "POST" ? body : undefined,
     }),
@@ -72,10 +87,10 @@ oracleProperty({
   ],
   law: {
     statement:
-      "Each demo server keeps its own blocking state. A pause ends at its original deadline however often it is read, and a pause without a duration lasts until blocking is enabled. The API answers without contacting a network or compiling WebAssembly.",
+      "Each demo server keeps its own blocking state for each visitor. A pause ends at its original deadline however often it is read, and a pause without a duration lasts until blocking is enabled. The API answers without contacting a network or compiling WebAssembly.",
     authority:
-      "Blocky's blocking API, the demo page's independent servers and CPUs where the JavaScript runtime cannot compile SIMD WebAssembly.",
-    limits: "Two demo servers and whole-second waits.",
+      "Blocky's blocking API, the demo page's independent servers, the public demo being one deployment shared by everyone who opens it, and CPUs where the JavaScript runtime cannot compile SIMD WebAssembly.",
+    limits: "Two visitors, two demo servers and whole-second waits.",
   },
   histories: {
     arbitrary: steps,
@@ -85,13 +100,25 @@ oracleProperty({
       {
         name: "disable one of two servers",
         history: [
-          { type: "disable", serverIds: ["default"], seconds: 0, groups: [] },
+          {
+            type: "disable",
+            visitor: "ana",
+            serverIds: ["default"],
+            seconds: 0,
+            groups: [],
+          },
         ],
       },
       {
         name: "status reads during a pause",
         history: [
-          { type: "disable", serverIds: ["default"], seconds: 60, groups: [] },
+          {
+            type: "disable",
+            visitor: "ana",
+            serverIds: ["default"],
+            seconds: 60,
+            groups: [],
+          },
           { type: "wait", seconds: 10 },
           { type: "wait", seconds: 10 },
           { type: "wait", seconds: 40 },
@@ -108,29 +135,31 @@ oracleProperty({
       } else {
         for (const id of step.serverIds) {
           if (step.type === "enable") {
-            pauses.delete(id);
+            pauses.delete(`${step.visitor} ${id}`);
           } else {
-            pauses.set(id, {
+            pauses.set(`${step.visitor} ${id}`, {
               end: step.seconds ? now + step.seconds : Number.POSITIVE_INFINITY,
               groups: step.groups,
             });
           }
         }
       }
-      return allServers.map((serverId) => {
-        const pause = pauses.get(serverId);
-        const paused = pause !== undefined && pause.end > now;
-        return {
-          serverId,
-          success: true,
-          data: {
-            enabled: !paused,
-            autoEnableInSec:
-              paused && Number.isFinite(pause.end) ? pause.end - now : 0,
-            disabledGroups: paused ? pause.groups : [],
-          },
-        };
-      });
+      return visitors.map((name) =>
+        allServers.map((serverId) => {
+          const pause = pauses.get(`${name} ${serverId}`);
+          const paused = pause !== undefined && pause.end > now;
+          return {
+            serverId,
+            success: true,
+            data: {
+              enabled: !paused,
+              autoEnableInSec:
+                paused && Number.isFinite(pause.end) ? pause.end - now : 0,
+              disabledGroups: paused ? pause.groups : [],
+            },
+          };
+        }),
+      );
     });
   },
   driver: async (history, observe) => {
@@ -139,10 +168,15 @@ oracleProperty({
     vi.stubGlobal("fetch", unavailable);
     vi.stubGlobal("WebAssembly", { ...WebAssembly, Module: unavailable });
     try {
-      await call(
-        "command",
-        { serverIds: allServers, command: { action: "enable" } },
-        "POST",
+      await Promise.all(
+        visitors.map((name) =>
+          call(
+            name,
+            "command",
+            { serverIds: allServers, command: { action: "enable" } },
+            "POST",
+          ),
+        ),
       );
       for (const step of history) {
         if (step.type === "wait") {
@@ -157,11 +191,20 @@ oracleProperty({
                   groups: step.groups.join(",") || undefined,
                 };
           // biome-ignore lint/performance/noAwaitInLoops: Each step depends on the state left by the previous one.
-          await call("command", { serverIds: step.serverIds, command }, "POST");
+          await call(
+            step.visitor,
+            "command",
+            { serverIds: step.serverIds, command },
+            "POST",
+          );
         }
         observe(
           step.type,
-          await call("blockingStatus", { serverIds: allServers }, "GET"),
+          await Promise.all(
+            visitors.map((name) =>
+              call(name, "blockingStatus", { serverIds: allServers }, "GET"),
+            ),
+          ),
         );
       }
     } finally {
@@ -184,11 +227,37 @@ oracleProperty({
       corrupt: (trace) =>
         trace.map((item) => ({
           ...item,
-          value: allServers.map((serverId) => ({
-            serverId,
-            success: true,
-            data: { enabled: false, autoEnableInSec: 0, disabledGroups: [] },
-          })),
+          value: visitors.map((name) =>
+            allServers.map((serverId) => ({
+              serverId,
+              success: true,
+              data: {
+                enabled: name !== "ana",
+                autoEnableInSec: 0,
+                disabledGroups: [],
+              },
+            })),
+          ),
+        })),
+    },
+    {
+      name: "visitors share one blocking state",
+      law: "demo blocking",
+      history: { fixed: "disable one of two servers" },
+      corrupt: (trace) =>
+        trace.map((item) => ({
+          ...item,
+          value: visitors.map(() =>
+            allServers.map((serverId) => ({
+              serverId,
+              success: true,
+              data: {
+                enabled: serverId !== "default",
+                autoEnableInSec: 0,
+                disabledGroups: [],
+              },
+            })),
+          ),
         })),
     },
   ],

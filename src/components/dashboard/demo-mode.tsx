@@ -19,8 +19,11 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import {
+  DEMO_CONFIGURATION_HEADER,
+  DEMO_SERVER_COUNT_HEADER,
   DEMO_SERVER_COUNTS,
   DEMO_SERVICES,
+  DEMO_VISITOR_HEADER,
   parseDemoServerCount,
   serializeDemoConfiguration,
 } from "~/demo/config";
@@ -38,15 +41,37 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const VISITOR_KEY = "blocky-ui.demo-visitor";
+
+function getVisitorId() {
+  // Not crypto.randomUUID, which browsers only offer over HTTPS or on localhost.
+  const created = Math.random().toString(36).slice(2);
+  if (typeof window === "undefined") {
+    return created;
+  }
+  try {
+    const visitor = localStorage.getItem(VISITOR_KEY) ?? created;
+    localStorage.setItem(VISITOR_KEY, visitor);
+    return visitor;
+  } catch {
+    return created;
+  }
+}
+
 function DemoModeContent({ children }: { children: ReactNode }) {
+  const [visitor] = useState(getVisitorId);
   const { configuration } = useDemoConfigurationController();
-  const serializedConfiguration = serializeDemoConfiguration(configuration);
+  const headers = useMemo(
+    () => ({
+      [DEMO_CONFIGURATION_HEADER]: serializeDemoConfiguration(configuration),
+      [DEMO_SERVER_COUNT_HEADER]: String(configuration.serverCount),
+      [DEMO_VISITOR_HEADER]: visitor,
+    }),
+    [configuration, visitor],
+  );
 
   return (
-    <TRPCReactProvider
-      demoConfiguration={serializedConfiguration}
-      demoServerCount={configuration.serverCount}
-    >
+    <TRPCReactProvider headers={headers}>
       <DemoModeShell>{children}</DemoModeShell>
     </TRPCReactProvider>
   );

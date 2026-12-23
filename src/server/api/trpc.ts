@@ -4,6 +4,7 @@ import { ZodError, z } from "zod";
 import type { DemoService } from "~/demo/config";
 import {
   DEFAULT_DEMO_CONFIGURATION,
+  DEMO_VISITOR_HEADER,
   getDemoConfigurationFromHeaders,
 } from "~/demo/config";
 import { createBlockyServers } from "~/server/blocky/servers";
@@ -19,7 +20,10 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
   const isDemoServiceAvailable = (service: DemoService) =>
     demoConfiguration.services[service];
   const scenario = configured.demoMode
-    ? getDemoScenario(demoConfiguration.serverCount)
+    ? getDemoScenario(
+        demoConfiguration.serverCount,
+        opts.headers.get(DEMO_VISITOR_HEADER) ?? undefined,
+      )
     : undefined;
   const configuration = scenario?.configuration ?? configured;
 
