@@ -1,5 +1,55 @@
 # blocky-ui
 
+## 2.4.0
+
+### Highlights
+
+#### Light and dark themes
+
+Blocky UI now follows your system theme by default. Use the theme menu in the top right of the dashboard to choose **Light** or **Dark** instead. Your browser remembers the choice and keeps open tabs in sync.
+
+![Blocky UI in light mode with the Light, Dark and System theme menu open](https://github.com/user-attachments/assets/5f6334c6-dad1-44a2-b837-c39a2705e9df)
+
+#### Admin password
+
+You can now protect Blocky UI with a password. Add an `auth` block to the YAML config and the dashboard asks for the password before showing anything. After logging in, you stay signed in on that browser for 30 days.
+
+![Blocky UI login page asking for a password](https://github.com/user-attachments/assets/bc599e0c-c6f8-407d-bfcd-301f29160514)
+
+````yaml
+auth:
+  password: file:/run/secrets/blocky_ui_password
+  secret: file:/run/secrets/blocky_ui_secret
+````
+
+The secret stops anyone from faking a login session. It needs to be at least 32 characters long, and you can generate one with `openssl rand -base64 32`. Like other values in the config, both can be read from a file with `file:` or `file://`.
+
+Blocky's own API has no login, so anyone who can reach it can skip the password. If your compose file publishes Blocky's port 4000, as our old example did, remove that line. Before opening Blocky UI to the internet, also check the [password protection docs](https://blocky-ui.vercel.app/docs/password).
+
+To slow down password guessing, 10 wrong passwords lock the login, and one more try opens up every 30 seconds. Browsers that logged in before have a separate limit, so a bot guessing passwords can't lock you out of them.
+
+Changing the password or the secret signs out every browser once you restart Blocky UI. Without an `auth` block, Blocky UI works the same as before.
+
+#### Standalone downloads
+
+Run BlockyUI without installing Docker, Node.js or Bun. GitHub releases now include executables for Linux (including Alpine), macOS, Windows and FreeBSD on x64 and ARM64.
+
+### Other improvements
+
+- If `BLOCKY_UI_CONFIG` isn't set, BlockyUI now automatically looks for `blocky-ui.yml` in the project root, or at `/config/blocky-ui.yml` in Docker. If you want to use a custom path, you can keep using that env variable.
+
+- Update dependencies
+
+  Includes security fixes in Next.js.
+
+### Contributions
+
+- Add light, dark and system themes to the dashboard · [#599](https://github.com/GabeDuarteM/blocky-ui/pull/599) [`5c59da2`](https://github.com/GabeDuarteM/blocky-ui/commit/5c59da2909db712af0b64ebba2dfd72f96807adb) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Find blocky-ui.yml without BLOCKY\_UI\_CONFIG · [#607](https://github.com/GabeDuarteM/blocky-ui/pull/607) [`96270b5`](https://github.com/GabeDuarteM/blocky-ui/commit/96270b5d837e3cbd2f10b751830a95e58b163464) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Add an optional admin password · [#611](https://github.com/GabeDuarteM/blocky-ui/pull/611) [`e8733ee`](https://github.com/GabeDuarteM/blocky-ui/commit/e8733ee78077ccbedc17c69cddeb3fe9486acbca) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Publish standalone BlockyUI binaries for FreeBSD, Linux, macOS and Windows · [#601](https://github.com/GabeDuarteM/blocky-ui/pull/601) [`cc7c885`](https://github.com/GabeDuarteM/blocky-ui/commit/cc7c88582bab89328716f468dc6d22ebb434122f) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+- Update dependencies from the Renovate dashboard and Bun to 1.5.0 · [#608](https://github.com/GabeDuarteM/blocky-ui/pull/608) [`86b03d4`](https://github.com/GabeDuarteM/blocky-ui/commit/86b03d4d8188985b3575aa9f10ad14884f36c6c8) by [@GabeDuarteM](https://github.com/GabeDuarteM)
+
 ## 2.3.0
 
 ### Highlights
