@@ -1,0 +1,23 @@
+name: Weekly oracles
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  oracles:
+    name: Run oracles with 10x the random cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project
+      - run: bun run test:oracles
+        env:
+          ORACLE_RUNS_MULTIPLIER: 10

@@ -69,31 +69,47 @@ Integration tests use testcontainers and require Docker or Podman to be running.
 
 ### Oracle-first testing
 
-Every fix or feature should extend an existing oracle or add one with `oracleProperty` from `@tanstack/oracles` in an `*.oracle.test.ts` or `*.oracle.test.tsx` file. Leave standalone unit tests unchanged. Remove a test only after showing the oracle catches the same failure.
+For every fix or feature, include proof in the PR that it works. A command that reproduces the issue, a temporary test, a trace or before/after captures all work.
 
-Start with a behavioral law and a simple, independent model. For example, the ranking model groups raw rows by displayed name and counts blocked requests. The driver asks real providers for their results. For stateful behavior, generate operation sequences and compare the results after every operation.
+That proof doesn't have to become a permanent test. Only keep a test if you can answer yes to both questions:
 
-Keep the exact regression as a named `histories.fixed` case alongside generated variations. Use constructed histories to reach important states reliably and calibrations to check that the oracle rejects incorrect observations. Replay the case against the old implementation or an equivalent mutation and include the result in your PR. Preserve real-provider and Playwright tests, sharing the model where practical.
+1. Could this test catch a realistic regression that types, lint and existing tests would miss?
+2. Would that regression break something users rely on or affect auth, secrets, data correctness or provider compatibility?
 
-- `bun run lint:oracles` runs TanStack's ESLint rules and checks conventional tests against the merge base with `origin/main`, including untracked files. It reports conventional tests that a branch adds or changes, including through the suites and hooks around them. Removing tests or moving them unchanged is fine. Set `TEST_POLICY_BASE` to use another base. CI supplies the PR base or the previous push revision. Playwright specs in `e2e/` run separately. Biome still handles general linting and formatting.
-- `bun run test:oracles` runs the regular oracles, including all six query log providers. They also run with `bun run test` in CI. Use the seed and replay command printed on failure.
-- `bun run test:oracle-gaps` checks the query log code against temporary code mutations, and `bun run test:oracle-gaps:<campaign>` runs one of the other [campaigns](scripts/oracle-gaps/campaigns.ts).
+It's fine to add no test. That's usually the right call for wording, cosmetic tweaks and dev or CI tooling.
 
-### Reviewing mutation gaps
+#### Writing an oracle
 
-The [Oracle mutation checks workflow](.github/workflows/oracle-gaps.yml) runs all campaigns on `main` every Monday at 04:17 UTC. You can also start it manually from GitHub Actions. Each job uploads its report for 14 days, even if the comparison fails. Start with `reviews.json` in the failed job's artifact. The workflow never updates the baselines.
+An oracle checks that what the app does matches what you expect across many inputs. Extend the oracle that already covers the behavior. If none does, create an `*.oracle.test.ts` or `*.oracle.test.tsx` file using `oracleProperty` from `@tanstack/oracles`.
 
-Each campaign in [campaigns.ts](scripts/oracle-gaps/campaigns.ts) lists the production files it mutates. Add new targets there when extending a campaign. Keep this list independent of the oracles' `owns` entries so dropping an owner stays visible. A new campaign also needs a `test:oracle-gaps:<campaign>` script and a job in the workflow.
+1. State the law, a rule that should always hold, and say where it comes from. For example, each displayed name in a ranking should show the total number of blocked requests for that name.
+2. Write a model that computes the expected result independently of production code. For the ranking, group raw rows by displayed name and count blocked requests.
+3. Call production code only in the driver. In this example, the driver asks real providers for their rankings. Compare those rankings with the model's counts.
 
-Start with the comparison at the end of the run. The runner writes `reviews.json` alongside TanStack's `summary.md` and `results.json` and exits nonzero when something needs attention. Use `--out <directory>` to save a run outside the checkout.
+When earlier actions affect later results, generate sequences of actions (histories) and compare after each step. Build specific histories to reach important states reliably. Use calibrations to feed the oracle deliberately wrong results and check that it rejects them.
 
-- **Coverage losses** (`regressed`, `lostOwnership`, `missing`) mean a previously caught mutation escaped, an owner disappeared, or a mutation key vanished. Restore lost coverage. If a refactor changed the keys, verify that the replacement still catches the defect before retiring the old keys. A new catch elsewhere cannot compensate for a loss.
-- **New or changed gaps** (`added`, `changed`) need investigation. Find the mutation in the report and reproduce it. Fix the bug or strengthen the oracle. If the gap remains, record the reason and evidence in the campaign's file, such as [providers.json](scripts/oracle-gaps/providers.json). Copy only the matching key and value into the record's `gaps` object. Remove resolved entries and empty groups after confirming the fix.
-- **Unchanged gaps** (`reviewed`) keep their evidence. For `changedOracles`, review the diff of each listed oracle once for changes to its laws or expectations. A shared helper edit alone does not reopen reviews. Revisit affected evidence if the helper changes what a law means. The checker compares the mutation key, outcome, diagnostic, production file, owner paths, seed and framework version.
+For each regression you keep, save the exact case under a name in `histories.fixed` and generate variations around it. Replay it against the old code or a temporary change that recreates the bug (a mutation). Include the result in your PR.
 
-Use `--only <id>` or `--gaps-of <directory>` for targeted reruns. Only a full run can confirm missing keys or produce a candidate coverage snapshot. Compare the output's `<suite>.coverage.json` with the copy in `scripts/oracle-gaps/`. Check the newly caught mutations, any removed keys and the oracle changes before replacing the snapshot. Run the full command again to confirm the comparison is clean.
+Leave existing unit tests unchanged. Remove one only after showing the oracle catches the same failure with a replay or equivalent mutation. Keep testing with real providers and Playwright. Reuse the model when those tests need the same expected result.
 
-If a review relies on an existing integration test, include a `witness` with its `file` and `hash`. Omit the hash initially and run `bun run lint:oracles` to print the current value. Verify that the test still catches the mutation before updating it. `bun run verify` checks the records and witnesses without running mutation campaigns.
+#### Running the checks
+
+- `bun run test:oracles` runs the regular suite, including all six query log providers. CI also runs it through `bun run test`. To reproduce a failure, use the seed and replay command it prints.
+- `bun run lint:oracles` runs TanStack's ESLint rules and rejects new or edited standalone unit tests, including changes to surrounding suites and hooks. It allows removals and unchanged moves. Playwright specs in `e2e/` run separately. Biome handles general linting and formatting.
+
+The lint check includes untracked files and compares against the merge base with `origin/main`. Set `TEST_POLICY_BASE` to override it. CI uses the PR base or the previous push revision.
+
+The [weekly workflow](.github/workflows/oracles.yml) runs the oracles on `main` every Monday with 10 times the random cases. To do the same locally, set `ORACLE_RUNS_MULTIPLIER=10`.
+
+#### Checking for gaps
+
+A gap check makes small breaking changes (mutations) to production code and reports the ones no oracle catches. Run it when you change an oracle or the code it covers. By default it only tests the lines your branch changed, including uncommitted work.
+
+Use `bun run test:oracle-gaps` for query logs or `bun run test:oracle-gaps:<campaign>` for the others. [campaigns.ts](scripts/oracle-gaps/campaigns.ts) lists the files each campaign covers. Add new files there.
+
+For each gap, fix the bug or extend the oracle. If it's fine as it is, explain why in your PR. A gap doesn't fail the command, so read the report it prints. To recheck only the gaps from an earlier run, pass `--gaps-of` with that run's output directory, plus `--full` if you used it there.
+
+If it reports 0 mutants on changed lines, it tested nothing. That happens when you only change an oracle or only delete code. Add `--full` to test everything. When you rewrite an oracle, do that before and after, and make sure everything caught before is still caught. The full query log check takes about half an hour.
 
 ### End-to-end tests
 
@@ -104,13 +120,19 @@ bun run test:e2e:update
 
 Both commands use the same container as CI to avoid visual inconsistencies between different environments.
 
-### Local dashboard fuzzing
+### Dashboard fuzzing
 
-Run `bun run test:bombadil` with Node 24.15 or newer, Chrome, curl and Docker or Podman. It runs Playwright and [Bombadil](https://github.com/antithesishq/bombadil) locally against disposable servers and caches 500,000 generated queries. If you use `--database`, supply a test database with fake queries. Saved traces and reports can include the domains people looked up.
+[Bombadil](https://github.com/antithesishq/bombadil) tries different sequences of dashboard interactions to find bugs. The [workflow](.github/workflows/bombadil.yml) runs on `main` every Monday. You can also start it manually from GitHub Actions. Only failed runs upload traces and reports, which GitHub keeps for 14 days.
 
-Use `--exhaustive` for deeper checks or `--only mobile` for a single setup. Run `bun run test:bombadil --help` for all options.
+To run locally, you'll need Node 24.15 or newer, Chrome, curl and either Docker or Podman. Run `bun run test:bombadil` to start Playwright and Bombadil against disposable servers. The command caches 500,000 generated queries.
 
-Open `coverage.json` in the printed run directory to see which scenarios ran, which controls were exercised and why checks were skipped. See `timings.json` for errors and slow interactions. Correctness errors fail the run. Use `--enforce` to also fail when an interaction or a visible loading indicator lasts at least one second.
+If you pass `--database`, use a test database with fake queries. Traces and reports can include the domains people looked up.
+
+Use `--exhaustive` for deeper checks or `--only mobile` to try just the mobile setup. Run `bun run test:bombadil --help` for all options.
+
+The command prints the run directory. Open `coverage.json` to see which scenarios ran, which controls Bombadil tried and why it skipped checks. Open `timings.json` for errors and slow interactions.
+
+Incorrect results always fail the run. Add `--enforce` to also fail if an interaction takes at least one second or a loading indicator stays visible that long.
 
 ## Adding a Changeset
 

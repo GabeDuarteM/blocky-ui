@@ -13,7 +13,7 @@
     "format:check": "biome format .",
     "format:write": "biome format --write .",
     "lint": "ultracite check",
-    "lint:oracles": "eslint --config eslint.oracle.config.mjs --max-warnings 0 . && bun scripts/check-test-policy.ts && bun scripts/oracle-gaps/run.ts validate",
+    "lint:oracles": "eslint --config eslint.oracle.config.mjs --max-warnings 0 . && bun scripts/check-test-policy.ts",
     "lint:fix": "ultracite fix",
     "preview": "next build && next start",
     "start": "next start",

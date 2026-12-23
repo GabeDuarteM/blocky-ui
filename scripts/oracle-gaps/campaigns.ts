@@ -47,8 +47,8 @@ export const campaigns = {
     globalSetup: [],
   },
   policy: {
-    tests: "scripts/{*,bombadil/**/*,oracle-gaps/**/*}.oracle.test.{ts,tsx}",
-    sources: ["scripts/test-policy.ts", "scripts/oracle-gaps/review.ts"],
+    tests: "scripts/*.oracle.test.ts",
+    sources: ["scripts/test-policy.ts"],
     args: [],
     globalSetup: [],
   },

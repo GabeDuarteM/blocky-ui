@@ -1,9 +1,0 @@
-[
-  {
-    "reason": "The first and last hourly points are both present or both missing.",
-    "evidence": "They come from the same sorted list, so it is empty or holds both. The quiet-hour, restarted-server and all-offline histories returned the same traffic with || in place of &&.",
-    "gaps": {
-      "src/lib/aggregate-statistics.ts#aggregateStatisticsTraffic:binary-swap:0af1db3cd9f6d12c8ed3cdd0": "bc0f8883270b1923b9226161"
-    }
-  }
-]
