@@ -3,8 +3,6 @@ import { filesystem, githubReleases } from "blume/sources";
 
 const repository = { owner: "GabeDuarteM", repo: "blocky-ui" };
 
-const release = process.env.DOCS_RELEASE;
-
 export default defineConfig({
   title: "BlockyUI",
   logo: { text: "> BlockyUI" },
@@ -44,21 +42,8 @@ export default defineConfig({
   ],
   content: {
     sources: [
-      filesystem({ prefix: "docs", root: release ? ".site" : "content" }),
+      filesystem({ prefix: "docs", root: "content" }),
       githubReleases({ prefix: "changelog", ...repository }),
     ],
   },
-  versions: release
-    ? {
-        current: { label: release, badge: "Latest" },
-        archived: [
-          {
-            id: "main",
-            label: "main (unreleased)",
-            banner: "These docs cover changes that aren't released yet.",
-            noindex: true,
-          },
-        ],
-      }
-    : undefined,
 });

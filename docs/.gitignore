@@ -1,6 +1,4 @@
 node_modules
 .blume
-.site
-.release
 dist
 .blume-verify/

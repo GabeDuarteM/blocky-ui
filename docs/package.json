@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "blume dev",
-    "build": "node build.ts",
+    "build": "blume build && node check-changelog.ts",
     "preview": "blume preview",
     "check": "blume validate && blume check"
   },

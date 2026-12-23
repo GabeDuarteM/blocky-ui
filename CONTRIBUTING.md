@@ -83,7 +83,7 @@ The homepage embeds the hosted demo. To embed your local one instead, run Blocky
 
 Run `bun run check` in `docs/` before pushing. It finds broken links and type errors.
 
-When a feature changes how people install or configure BlockyUI, update its page in the same PR. The site shows the docs of the latest release by default, with the ones on `main` as a separate version.
+When a feature changes how people install or configure BlockyUI, update its page in the same PR. The site is rebuilt from `main` on every merge, so if the feature is not released yet, mention which version it needs.
 
 ### Oracle-first testing
 
