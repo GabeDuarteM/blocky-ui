@@ -1,6 +1,19 @@
-<div class="queries" aria-hidden="true"></div>
-<h1><span aria-hidden="true">&gt;&nbsp;</span>BlockyUI</h1>
-<canvas class="logo" aria-hidden="true"></canvas>
+<div
+  class="absolute inset-x-0 top-0 h-svh overflow-clip transition-opacity duration-200 motion-reduce:hidden"
+  data-queries
+  aria-hidden="true"
+></div>
+<h1
+  class="max-w-page relative -mx-1 font-title text-[calc(var(--square)*27)] leading-[0.74] tracking-normal whitespace-nowrap [--square:calc(min(100vw-max(40px,9vw),860px,200svh)/96)] md:mx-auto"
+  data-title
+>
+  <span aria-hidden="true">&gt;&nbsp;</span>BlockyUI
+</h1>
+<canvas
+  class="pointer-events-none fixed top-0 left-0 z-45 origin-top-left in-data-logo-docked:invisible in-data-logo-docked:opacity-0 in-data-logo-docked:transition-[opacity,visibility] motion-reduce:hidden"
+  data-logo
+  aria-hidden="true"
+></canvas>
 
 <script>
 import { createLogo } from "./logo.ts";
@@ -9,9 +22,9 @@ import { sendQueries } from "./queries.ts";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const start = async (signal: AbortSignal) => {
-  const queries = document.querySelector<HTMLElement>(".home .queries");
-  const title = document.querySelector<HTMLElement>(".home h1");
-  const canvas = document.querySelector<HTMLCanvasElement>(".home .logo");
+  const queries = document.querySelector<HTMLElement>("[data-queries]");
+  const title = document.querySelector<HTMLElement>("[data-title]");
+  const canvas = document.querySelector<HTMLCanvasElement>("[data-logo]");
   const header = document.querySelector<HTMLElement>("[data-blume-header]");
   const brand = header?.querySelector<HTMLAnchorElement>("a[href='/']");
   if (!(queries && title && canvas && header && brand)) {
@@ -26,11 +39,19 @@ const start = async (signal: AbortSignal) => {
     },
     { signal },
   );
-  const logo = await createLogo(
-    { canvas, title, header, brand },
-    reducedMotion,
-    signal,
-  );
+  let logo: Awaited<ReturnType<typeof createLogo>>;
+  try {
+    logo = await createLogo(
+      { canvas, title, header, brand },
+      reducedMotion,
+      signal,
+    );
+  } finally {
+    // Without the drawn logo nothing scrolls into the header, so it shows its own.
+    if (!(logo || signal.aborted)) {
+      document.documentElement.toggleAttribute("data-logo-docked", true);
+    }
+  }
   if (logo) {
     sendQueries(queries, logo, reducedMotion, signal);
   }
@@ -46,106 +67,8 @@ document.addEventListener("astro:page-load", () => {
 });
 </script>
 
-<style>
-.queries {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 100svh;
-  overflow: clip;
-  transition: opacity 0.2s;
-}
-.queries.leaving {
-  opacity: 0;
-}
-.queries :global(b) {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 9px;
-  height: 9px;
-  background: currentColor;
-  opacity: 0;
-}
-.queries :global(b.burst) {
-  left: -13px;
-  top: -13px;
-  width: 36px;
-  height: 36px;
-  background: none;
-  border: 3px solid;
-}
-.queries :global(.allowed) {
-  color: var(--allowed);
-}
-.queries :global(.cached) {
-  color: var(--cached);
-}
-.queries :global(.blocked) {
-  color: var(--blocked);
-}
-.logo {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 45;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-h1 {
-  position: relative;
-  max-width: 1180px;
-  margin-inline: auto;
-  font-family: "Jersey 15", sans-serif;
-  font-weight: 400;
-  --square: calc(min(100vw - max(40px, 9vw), 860px, 200svh) / 96);
-  font-size: calc(var(--square) * 27);
-  line-height: 0.74;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-h1.drawn {
-  color: transparent;
-}
-@media (max-width: 700px) {
-  h1 {
-    margin-inline: -4px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .logo,
-  .queries {
-    display: none;
-  }
-  h1.drawn {
-    color: inherit;
-  }
-}
-</style>
-
 <style is:global>
-:root {
-  --allowed: oklch(0.488 0.243 264.376);
-  --cached: oklch(0.6 0.15 162.48);
-  --blocked: oklch(0.56 0.21 20);
-}
-:root[data-theme="dark"] {
-  --allowed: oklch(0.62 0.21 264.376);
-  --cached: oklch(0.72 0.17 162.48);
-  --blocked: oklch(0.645 0.246 16.439);
-}
-html:not([data-logo-docked]):has(.home) [data-blume-header] a[href="/"] {
-  opacity: 0;
+html:not([data-logo-docked]):has([data-home]) [data-blume-header] a[href="/"] {
   visibility: hidden;
-}
-html[data-logo-docked] .home .logo {
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: no-preference) {
-  html[data-logo-docked]:has(.home) [data-blume-header] a[href="/"] {
-    transition: opacity 0.15s;
-  }
-  html[data-logo-docked] .home .logo {
-    transition: visibility 0s 0.15s;
-  }
 }
 </style>

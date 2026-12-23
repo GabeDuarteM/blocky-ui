@@ -110,7 +110,7 @@ export const createLogo = async (
       docking.pause();
     }
     squares.paint(performance.now(), true);
-    title.classList.add("drawn");
+    title.classList.add("motion-safe:text-transparent");
     scrolled();
   };
 
@@ -140,6 +140,7 @@ export const createLogo = async (
   }
   addEventListener("scroll", scrolled, { passive: true, signal });
 
+  layout();
   const resized = new ResizeObserver(layout);
   resized.observe(document.body);
   const themed = new MutationObserver(() => {

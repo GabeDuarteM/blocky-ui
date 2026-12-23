@@ -4,17 +4,26 @@
   font-display: swap;
 }
 
+@theme {
+  --font-title: "Jersey 15", sans-serif;
+  --container-page: 1180px;
+  --color-allowed: oklch(0.488 0.243 264.376);
+  --color-cached: oklch(0.6 0.15 162.48);
+  --color-blocked: oklch(0.56 0.21 20);
+}
+
+:root[data-theme="dark"] {
+  --color-allowed: oklch(0.62 0.21 264.376);
+  --color-cached: oklch(0.72 0.17 162.48);
+  --color-blocked: oklch(0.645 0.246 16.439);
+}
+
 [data-blume-header] a[href="/"] {
-  font:
-    700 40px / 1 "Jersey 15",
-    sans-serif;
-  white-space: nowrap;
+  @apply whitespace-nowrap font-normal font-title text-[40px] leading-none;
 }
 
 /* Leaves room for the footer, so it doesn't push the sidebars under the header at the end of a page. */
-@media (min-width: 64rem) {
-  [data-blume-nav-drawer],
-  [data-blume-toc] {
-    max-height: calc(100dvh - 8rem - 1px);
-  }
+[data-blume-nav-drawer],
+[data-blume-toc] {
+  @apply lg:max-h-[calc(100dvh-8rem-1px)];
 }

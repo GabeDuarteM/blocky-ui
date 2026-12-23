@@ -10,6 +10,12 @@ const flightTime = 1600;
 const burstTime = 560;
 const groupTime = perGroup * gap + flightTime + burstTime;
 
+const colors = {
+  allowed: "text-allowed",
+  cached: "text-cached",
+  blocked: "text-blocked",
+} satisfies Record<QueryKind, string>;
+
 const pickKind = (): QueryKind => {
   const roll = Math.random();
   if (roll < 0.17) {
@@ -29,7 +35,7 @@ interface Flight {
 
 const animateFlight = (group: HTMLElement, flight: Flight) => {
   const element = document.createElement("b");
-  element.className = flight.className;
+  element.className = `absolute opacity-0 ${flight.className}`;
   group.append(element);
   const [start, end] = [flight.start / groupTime, flight.end / groupTime];
   element.animate(
@@ -66,7 +72,7 @@ export const sendQueries = (
     const end = start + flightTime * reached;
     const to = at(1 - reached);
     animateFlight(group, {
-      className: kind,
+      className: `top-0 left-0 size-2.25 bg-current ${colors[kind]}`,
       start,
       end,
       from: at(1),
@@ -75,7 +81,7 @@ export const sendQueries = (
     });
     if (kind === "blocked") {
       animateFlight(group, {
-        className: "blocked burst",
+        className: `-top-3.25 -left-3.25 size-9 border-3 border-current ${colors.blocked}`,
         start: end,
         end: end + burstTime,
         from: `${to} scale(0.25)`,
@@ -104,7 +110,7 @@ export const sendQueries = (
   signal.addEventListener("abort", () => clearInterval(timer));
   addEventListener(
     "scroll",
-    () => field.classList.toggle("leaving", logo.isLeaving()),
+    () => field.classList.toggle("opacity-0", logo.isLeaving()),
     { passive: true, signal },
   );
 };

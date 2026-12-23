@@ -50,9 +50,9 @@ const readColors = () => {
   const value = (name: string) => style.getPropertyValue(name);
   return {
     ink: value("--blume-foreground"),
-    allowed: value("--allowed"),
-    cached: value("--cached"),
-    blocked: value("--blocked"),
+    allowed: value("--color-allowed"),
+    cached: value("--color-cached"),
+    blocked: value("--color-blocked"),
   };
 };
 

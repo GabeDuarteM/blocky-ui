@@ -23,21 +23,18 @@ const { config, navigation, fontCssVars } = data;
     route: "/",
   }}
 >
-  <section class="home">
+  <section
+    class="relative px-4 pt-[clamp(--spacing(9),7svh,--spacing(18))] pb-28 md:px-8 xl:px-14"
+    data-home
+  >
+    <div class="dots absolute inset-0 opacity-28" aria-hidden="true"></div>
     <Title />
     <Demo />
   </section>
 </PageLayout>
 
 <style>
-.home {
-  position: relative;
-  padding: clamp(36px, 7svh, 72px) clamp(16px, 4vw, 56px) 110px;
-}
-.home::before {
-  content: "";
-  position: absolute;
-  inset: 0;
+.dots {
   background:
     conic-gradient(
       from 270deg at 2px 2px,
@@ -45,6 +42,5 @@ const { config, navigation, fontCssVars } = data;
       transparent 0
     )
     9px 9px / 20px 20px;
-  opacity: 0.28;
 }
 </style>
